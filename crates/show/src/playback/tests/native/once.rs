@@ -43,6 +43,10 @@ impl ClipOutput for PanelLog {
 
 #[test]
 fn card_sequence_plays_once_on_timeline_and_during_interrupts_with_live_fallback() -> Result<()> {
+    // The live renderer samples wall time. Leave the second card visible across scheduler stalls.
+    const CUE_MS: u64 = 2_400;
+    const EVENT_MS: u64 = 1_500;
+
     for supported in [true, false] {
         let mut sources = registry();
         sources.add(Descriptor {
@@ -55,20 +59,20 @@ fn card_sequence_plays_once_on_timeline_and_during_interrupts_with_live_fallback
         let player = Playback::new(Arc::new(sources));
         let (tx, rx) = mpsc::channel();
         let receive = || rx.recv_timeout(Duration::from_secs(3)).unwrap();
-        let mut doc = project(&[80, 100], 800);
+        let mut doc = project(&[80, 100], CUE_MS);
         let id = doc.sequence()?.items()[0].scene_id.clone();
         let scene = doc.scenes.get_mut(&id).unwrap();
         scene.layers = vec![Layer::new("cards", json!({}))];
         let event = Interrupt {
             scene: scene.clone(),
-            duration_ms: 350,
+            duration_ms: EVENT_MS,
             slot: None,
         };
         player.play_clips(doc, Box::new(PanelLog(tx, supported)))?;
         assert_eq!(
             receive(),
             if supported {
-                ("once", 800)
+                ("once", CUE_MS)
             } else {
                 ("frame", 20)
             }
@@ -83,13 +87,13 @@ fn card_sequence_plays_once_on_timeline_and_during_interrupts_with_live_fallback
         assert_eq!(
             receive(),
             if supported {
-                ("once", 350)
+                ("once", EVENT_MS)
             } else {
                 ("frame", 20)
             }
         );
         let status = wait(&player, |s| s.event.is_some());
-        assert_eq!(status.event_duration_ms, 350);
+        assert_eq!(status.event_duration_ms, EVENT_MS);
         if !supported {
             assert_eq!(receive(), ("frame", 40));
         }
