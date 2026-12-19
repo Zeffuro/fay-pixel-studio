@@ -69,6 +69,10 @@ impl Editor {
                 self.save(true);
             }
             ui.separator();
+            if ui.button(self.lang.t("updates-check")).clicked() {
+                self.check_updates(ui.ctx());
+                self.settings.show_updates();
+            }
             if ui.button(self.lang.t("tray-quit")).clicked() {
                 self.pending = Some(Pending::Close);
             }
@@ -114,6 +118,16 @@ impl Editor {
             .clicked()
         {
             self.settings.show();
+        }
+        if self.updates.notify()
+            && ui
+                .small_button(
+                    egui::RichText::new(self.lang.t("updates-available"))
+                        .color(crate::theme::accent(ui)),
+                )
+                .clicked()
+        {
+            self.settings.show_updates();
         }
         if self.dirty() {
             ui.colored_label(crate::theme::accent(ui), "*");

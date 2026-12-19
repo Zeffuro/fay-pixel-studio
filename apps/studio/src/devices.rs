@@ -54,6 +54,10 @@ pub struct DevicesUi {
 }
 
 impl DevicesUi {
+    pub(crate) fn setup_open(&self) -> bool {
+        self.setup.is_some()
+    }
+
     pub fn connecting_drawing(&self) -> bool {
         self.pending_scene.as_ref().is_some_and(Request::is_drawing)
     }

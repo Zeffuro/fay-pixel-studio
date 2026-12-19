@@ -13,16 +13,18 @@ pub(super) enum Category {
     Displays,
     Events,
     Deck,
+    Updates,
 }
 
 impl Category {
-    pub(super) const ALL: [Self; 6] = [
+    pub(super) const ALL: [Self; 7] = [
         Self::General,
         Self::Appearance,
         Self::Preview,
         Self::Displays,
         Self::Events,
         Self::Deck,
+        Self::Updates,
     ];
 
     pub(super) fn title(self) -> &'static str {
@@ -33,6 +35,7 @@ impl Category {
             Self::Displays => "outputs",
             Self::Events => "settings-events",
             Self::Deck => "deck-title",
+            Self::Updates => "updates-title",
         }
     }
 
@@ -82,12 +85,14 @@ impl Category {
             Self::Displays => &[Autoplay, KeepSlots, Stream, Compatible, Devices],
             Self::Events => &[Priorities],
             Self::Deck => &[Deck],
+            Self::Updates => &[Updates],
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Setting {
+    Updates,
     Styles,
     Locale,
     Scale,
@@ -129,6 +134,11 @@ pub(super) enum Setting {
 impl Setting {
     pub(super) fn text(self) -> (&'static str, &'static str, &'static str) {
         match self {
+            Self::Updates => (
+                "updates-title",
+                "updates-hint",
+                "update version github prerelease download restart",
+            ),
             Self::Locale => (
                 "language",
                 "settings-language",

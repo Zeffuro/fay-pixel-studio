@@ -29,6 +29,7 @@ mod stream;
 mod theme;
 mod toolbar;
 mod tray;
+mod updates;
 mod video;
 mod weather;
 mod workspace;
@@ -65,11 +66,20 @@ fn main() -> eframe::Result {
             .with_min_inner_size(placement::MIN_SIZE),
         ..Default::default()
     };
+    let (restart, update) = std::sync::mpsc::channel();
     eframe::run_native(
         "Fay Pixel Studio",
         opts,
-        Box::new(move |cc| Ok(Box::new(Studio::new(cc, icon, profiles)?))),
-    )
+        Box::new(move |cc| {
+            let mut studio = Studio::new(cc, icon, profiles)?;
+            studio.editor.updates.restart = Some(restart);
+            Ok(Box::new(studio))
+        }),
+    )?;
+    if let Ok(prepared) = update.try_recv() {
+        prepared.install();
+    }
+    Ok(())
 }
 
 struct Studio {
@@ -87,6 +97,7 @@ enum Pending {
 }
 
 struct Editor {
+    updates: updates::Updates,
     scheduler: schedule::Runtime,
     deck: deck::Deck,
     held: held::Held,
@@ -187,6 +198,7 @@ impl Studio {
             library_scene: None,
             audio,
             profiles: Default::default(),
+            updates: Default::default(),
             logo: cc.egui_ctx.load_texture(
                 "Fay Pixel Studio",
                 egui::ColorImage::from_rgba_unmultiplied(
@@ -315,6 +327,7 @@ impl eframe::App for Studio {
         let quit = self.tray.update(ctx, &e.lang);
         e.settings.tray_available = self.tray.available();
         e.poll_devices();
+        e.poll_updates(ctx, self.prefs.setup_pending);
         if e.busy() {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
@@ -459,6 +472,7 @@ impl eframe::App for Studio {
                 ));
             }
         }
+        self.request_update_restart(ui.ctx());
     }
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
@@ -466,6 +480,17 @@ impl eframe::App for Studio {
         self.editor
             .player
             .shutdown(self.editor.settings.defaults.keep_slots);
+        self.capture_preferences();
+        if self.editor.profiles.owns_lock()
+            && let Err(e) = self.prefs.save()
+        {
+            eprintln!("{e}");
+        }
+    }
+}
+
+impl Studio {
+    fn capture_preferences(&mut self) {
         self.prefs.stream = self.editor.stream.rules.clone();
         self.prefs.archive = self.editor.archive.playback.clone();
         self.prefs.audio = self.editor.audio.options.clone();
@@ -474,10 +499,5 @@ impl eframe::App for Studio {
         self.prefs.language = self.editor.lang.choice;
         self.prefs.grid = self.editor.grid;
         self.prefs.spacing = self.editor.preview.leds.spacing;
-        if self.editor.profiles.owns_lock()
-            && let Err(e) = self.prefs.save()
-        {
-            eprintln!("{e}");
-        }
     }
 }

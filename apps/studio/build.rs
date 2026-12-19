@@ -1,4 +1,8 @@
 fn main() {
+    println!(
+        "cargo:rustc-env=FAY_TARGET={}",
+        std::env::var("TARGET").unwrap()
+    );
     stream_deck_plugin();
     println!("cargo:rerun-if-changed=assets/studio.ico");
     #[cfg(windows)]

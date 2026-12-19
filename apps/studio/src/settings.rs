@@ -19,6 +19,7 @@ mod window;
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EditorDefaults {
+    pub updates: crate::updates::Options,
     pub monitor: bool,
     pub monitor_top: bool,
     pub hidden_tabs: Vec<Tab>,
@@ -49,6 +50,7 @@ impl Default for EditorDefaults {
     fn default() -> Self {
         Self {
             preview_fps: 25,
+            updates: Default::default(),
             monitor: true,
             monitor_top: false,
             hidden_tabs: Vec::new(),
@@ -206,6 +208,10 @@ impl Editor {
     }
 
     fn setting_row(&mut self, ui: &mut Ui, prefs: &mut Preferences, setting: Setting) {
+        if setting == Setting::Updates {
+            self.updates_ui(ui);
+            return;
+        }
         if setting == Setting::Priorities {
             self.stream
                 .order_ui(ui, &self.lang, &mut self.live_match.options.priorities);
@@ -429,7 +435,11 @@ impl Editor {
             Setting::Gap => ui.add(egui::Slider::new(&mut spacing.gap, 10..=75).suffix("%")),
             Setting::Light => ui.add(egui::Slider::new(&mut spacing.light, 50..=250).suffix("%")),
             Setting::Autoplay => return startup_toggle(|s| &mut s.autoplay),
-            Setting::Priorities | Setting::Deck | Setting::TextDefaults | Setting::Styles => {
+            Setting::Updates
+            | Setting::Priorities
+            | Setting::Deck
+            | Setting::TextDefaults
+            | Setting::Styles => {
                 unreachable!()
             }
             Setting::Stream => return startup_toggle(|s| &mut s.stream),

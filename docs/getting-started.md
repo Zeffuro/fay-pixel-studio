@@ -22,6 +22,18 @@ To revisit setup, stop playback, close any open drawing and choose **Settings �
 
 Choose a language in **Settings → General** or follow the system language. Studio, its source controls and the football plugin support English, Dutch, German, Spanish, French, Italian, Polish, Brazilian Portuguese, Russian, Japanese, Korean, Simplified Chinese and Traditional Chinese. New clock and date layers follow the interface language. You can override it per layer. For text beyond the bundled character set, choose an installed font that covers your script.
 
+## Updating Studio
+
+If you're using v0.1.0, close Studio and extract the full [new release](https://github.com/Zeffuro/fay-pixel-studio/releases) into a new writable folder once. Launch Studio from there. Keep the old folder if you have linked media in it.
+
+From v0.1.1, open **Project → Check for updates**. In **Settings → Updates**, enable **Include prereleases** to follow test builds. Portable installations check GitHub daily by default. You can turn off **Check daily** and still check manually. **Skip this version** hides the reminder.
+
+Choose **Update and restart** when you're ready to interrupt playback and reset session counters. Finish open drawings and transfers first. Studio saves your profile and preferences, replaces the app, player and documentation, then relaunches. Keep the original file names and folder structure. Source builds and standalone copies of the executable require manual updates.
+
+Studio checks the download size and SHA-256 digest against GitHub's release metadata. You can also [verify the build provenance](https://github.com/Zeffuro/fay-pixel-studio/blob/main/docs/releasing.md#verify-a-download). Windows builds are unsigned and may trigger a SmartScreen warning.
+
+Studio keeps one previous version in `.fay-pixel-studio-previous` and attempts to roll back if replacement or relaunch fails. To recover manually, close Studio and copy the contents of that folder except `.portable-backup` back into the installation folder. Your profiles, linked media, North Pole sample and installed Stream Deck plugin stay in place.
+
 ## Output styles
 
 In **Settings**, search for **Output styles**. Save a named style, then choose which groups to apply. **Football** covers the scoreboard, next match, kickoff countdown and event lettering. Turn on the separate wording options to restore saved football or Stream Alerts text. Your custom icons, alert routing and saved scenes stay in place.

@@ -6,7 +6,9 @@ Build scenes, draw pixel animations and play timed playlists on a Bluetooth LED 
 
 ## Try it
 
-With [Rust and the native build tools](docs/getting-started.md#run) installed, run the editor from the repository root.
+Download the [portable release](https://github.com/Zeffuro/fay-pixel-studio/releases) for your system and extract the whole folder somewhere writable. See [Updating Studio](docs/getting-started.md#updating-studio) for in-app updates and prereleases.
+
+To build from source, install [Rust and the native build tools](docs/getting-started.md#run) and run the editor from the repository root.
 
 ```sh
 cargo run --locked --release

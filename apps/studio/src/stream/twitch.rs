@@ -59,6 +59,14 @@ fn mark(client: &str) -> anyhow::Result<()> {
 }
 
 impl Alerts {
+    pub(super) fn twitch_busy(&self) -> bool {
+        self.twitch.forgetting.is_some()
+            || self
+                .feeds
+                .get(&Provider::Twitch)
+                .is_some_and(|feed| feed.status() == Status::Authorizing)
+    }
+
     pub fn init_twitch(&mut self, resume: bool) {
         self.configure_twitch(resume, marker().ok());
         if resume {

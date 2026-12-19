@@ -4,6 +4,12 @@ use egui::{Key, Modifiers, ViewportClass, ViewportCommand, ViewportId, vec2};
 use fluent_bundle::FluentArgs;
 
 impl Settings {
+    pub fn show_updates(&mut self) {
+        self.category = super::Category::Updates;
+        self.query.clear();
+        self.show();
+    }
+
     pub fn show(&mut self) {
         self.open = true;
         self.focus_search = true;

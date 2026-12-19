@@ -115,6 +115,10 @@ impl Drop for Library {
 }
 
 impl Library {
+    pub(crate) fn writing(&self) -> bool {
+        !self.pending.is_empty() || self.job.as_ref().is_some_and(|job| !job.reload)
+    }
+
     pub(super) fn selected_match(&self) -> Option<(&pixel_football::archive::Match, u64)> {
         let viewer = self.viewer.as_ref()?;
         self.matches.position(&viewer.data.game.id)?;

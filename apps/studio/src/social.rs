@@ -116,6 +116,14 @@ impl Draft {
 }
 
 impl Social {
+    pub(crate) fn saving_accounts(&self) -> bool {
+        self.vaults.iter().any(Vault::busy)
+            || self
+                .feeds
+                .iter()
+                .any(|feed| feed.save_on_success && feed.busy())
+    }
+
     pub fn init_accounts(&mut self) {
         self.vaults = Vault::all();
     }

@@ -53,6 +53,10 @@ pub struct Profiles {
 }
 
 impl Profiles {
+    pub(crate) fn editing(&self) -> bool {
+        self.dialog.is_some() || self.transfer.is_some()
+    }
+
     pub fn schedule_path(&self) -> Option<PathBuf> {
         (self.managed && self.owns_lock())
             .then(|| {

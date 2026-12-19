@@ -74,6 +74,13 @@ impl Vault {
 }
 
 impl Alerts {
+    pub(crate) fn saving_accounts(&self) -> bool {
+        self.vaults
+            .values()
+            .any(|v| v.job.is_some() || v.pending.is_some())
+            || self.twitch_busy()
+    }
+
     pub(super) fn init_accounts(&mut self) {
         for p in super::window::PROVIDERS
             .into_iter()
