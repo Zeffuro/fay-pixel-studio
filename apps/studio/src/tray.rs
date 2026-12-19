@@ -1,0 +1,202 @@
+use crate::i18n::{I18n, Language};
+use eframe::egui::{Context, IconData, ViewportCommand, ViewportId};
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+#[cfg(any(windows, target_os = "macos"))]
+#[path = "tray/desktop.rs"]
+mod platform;
+#[cfg(target_os = "linux")]
+#[path = "tray/linux.rs"]
+mod platform;
+
+const TITLE: &str = "Fay Pixel Studio";
+const CHECK_INTERVAL: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Action {
+    Show,
+    Quit,
+}
+
+struct Events {
+    ctx: Context,
+    pending: Mutex<Option<Action>>,
+}
+
+impl Events {
+    fn send(&self, action: Action) {
+        let mut pending = self.pending.lock().unwrap();
+        if *pending != Some(Action::Quit) {
+            *pending = Some(action);
+        }
+        drop(pending);
+        self.ctx.request_repaint_of(ViewportId::ROOT);
+    }
+}
+
+pub struct Tray {
+    icon: Option<platform::Icon>,
+    events: Arc<Events>,
+    language: Language,
+    next_check: Option<Instant>,
+}
+
+impl Tray {
+    pub fn new(cc: &eframe::CreationContext<'_>, image: &IconData, lang: &I18n) -> Self {
+        let events = Arc::new(Events {
+            ctx: cc.egui_ctx.clone(),
+            pending: Mutex::default(),
+        });
+        // winit cannot hide or query window visibility on Wayland.
+        let icon = cc.winit_window().and_then(|window| {
+            window.is_visible()?;
+            platform::Icon::new(image, lang, &events)
+                .inspect_err(|err| eprintln!("System tray: {err}"))
+                .ok()
+        });
+        Self {
+            icon,
+            events,
+            language: lang.choice,
+            next_check: None,
+        }
+    }
+
+    pub fn available(&self) -> bool {
+        self.icon.is_some()
+    }
+
+    pub fn show(&self) {
+        self.events.send(Action::Show);
+    }
+
+    pub fn hide(&mut self, ctx: &Context) {
+        if self.available() {
+            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+            self.next_check = Some(Instant::now() + CHECK_INTERVAL);
+            ctx.request_repaint_after(CHECK_INTERVAL);
+        }
+    }
+
+    pub fn update(&mut self, ctx: &Context, lang: &I18n) -> bool {
+        if self.language != lang.choice
+            && let Some(icon) = &self.icon
+        {
+            icon.localize(lang);
+            self.language = lang.choice;
+        }
+        let action = self.events.pending.lock().unwrap().take();
+        let now = Instant::now();
+        if self.next_check.is_some_and(|deadline| now >= deadline)
+            || ctx.input(|i| i.viewport().close_requested())
+        {
+            if !self.icon.as_ref().is_some_and(platform::Icon::registered) {
+                self.icon = None;
+            } else if self.next_check.is_some() {
+                self.next_check = Some(now + CHECK_INTERVAL);
+            }
+        }
+        if action.is_some() || (self.next_check.is_some() && !self.available()) {
+            self.next_check = None;
+            ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+        } else if let Some(deadline) = self.next_check {
+            ctx.request_repaint_after(deadline.saturating_duration_since(Instant::now()));
+        }
+        action == Some(Action::Quit)
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+mod platform {
+    use super::*;
+
+    pub(super) struct Icon;
+
+    impl Icon {
+        pub fn new(_: &IconData, _: &I18n, _: &Arc<Events>) -> anyhow::Result<Self> {
+            anyhow::bail!("System tray unsupported")
+        }
+
+        pub fn localize(&self, _: &I18n) {}
+
+        pub fn registered(&self) -> bool {
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headless() -> (Context, I18n, Tray) {
+        let ctx = Context::default();
+        let lang = I18n::new(Language::English);
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let tray = Tray::new(&cc, &crate::artwork::icon(), &lang);
+        (ctx, lang, tray)
+    }
+
+    #[test]
+    fn unavailable_tray_never_hides_and_lost_tray_restores() {
+        let (ctx, lang, mut tray) = headless();
+        assert!(!tray.available());
+        let output = ctx.run_ui(Default::default(), |_| tray.hide(&ctx));
+        let commands = &output.viewport_output[&ViewportId::ROOT].commands;
+        assert!(!commands.contains(&ViewportCommand::Visible(false)));
+        tray.next_check = Some(Instant::now());
+        let output = ctx.run_ui(Default::default(), |_| assert!(!tray.update(&ctx, &lang)));
+        assert!(
+            output.viewport_output[&ViewportId::ROOT]
+                .commands
+                .contains(&ViewportCommand::Visible(true))
+        );
+        assert!(tray.next_check.is_none());
+    }
+
+    #[test]
+    fn show_wakes_an_idle_root_viewport_without_quitting() {
+        let (ctx, lang, mut tray) = headless();
+        for _ in 0..3 {
+            let _ = ctx.run_ui(Default::default(), |_| {});
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        ctx.set_request_repaint_callback(move |info| tx.send(info).unwrap());
+        tray.events.send(Action::Show);
+        let wake = rx.try_recv().unwrap();
+        assert_eq!(
+            (wake.viewport_id, wake.delay),
+            (ViewportId::ROOT, Duration::ZERO)
+        );
+        let output = ctx.run_ui(Default::default(), |_| assert!(!tray.update(&ctx, &lang)));
+        assert!(
+            output.viewport_output[&ViewportId::ROOT]
+                .commands
+                .contains(&ViewportCommand::Focus)
+        );
+    }
+
+    #[test]
+    fn quit_survives_a_second_click_and_restores_before_prompt() {
+        let (ctx, lang, mut tray) = headless();
+        tray.events.send(Action::Quit);
+        tray.events.send(Action::Show);
+        let mut quits = 0;
+        let output = ctx.run_ui(Default::default(), |_| {
+            quits += usize::from(tray.update(&ctx, &lang));
+        });
+        assert_eq!(quits, 1);
+        let commands = &output.viewport_output[&ViewportId::ROOT].commands;
+        assert!(commands.starts_with(&[
+            ViewportCommand::Visible(true),
+            ViewportCommand::Minimized(false),
+            ViewportCommand::Focus,
+        ]));
+        assert!(!tray.update(&ctx, &lang));
+    }
+}

@@ -1,0 +1,14 @@
+name: Desktop build tools
+description: Set up stable Rust and the native Linux build dependencies
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends libasound2-dev libdbus-1-dev pkg-config
+    - shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal --component rustfmt,clippy
+        rustup override set stable

@@ -1,0 +1,17 @@
+match-data = ESPN match data
+match-waiting = Waiting for match details…
+match-period = Period
+match-no-clock = No clock
+match-coverage = Coverage
+match-commentary = Commentary
+match-highlights = Key events
+match-score-only = Score and status
+match-corners = Corners
+match-red = Red cards
+match-yellow = Yellow cards
+match-penalties = Penalty attempts
+match-activity = Recent activity
+match-raw = View ESPN JSON
+match-search = Filter JSON lines
+match-copy = Copy full JSON
+match-size-limit = This response is too large to inspect.

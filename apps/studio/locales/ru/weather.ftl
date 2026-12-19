@@ -1,0 +1,10 @@
+weather-query = Город или почтовый индекс Нидерландов
+weather-apply = Использовать место
+weather-reload = Обновить
+weather-remove = Очистить
+weather-empty = Сначала выберите место.
+weather-loading = Обновление погоды…
+weather-failed = Не удалось обновить. Проверьте место или повторите попытку.
+weather-provider = Ваше местоположение передаётся Open-Meteo. Обновление каждые 10 минут.
+weather-cached = Последние показания
+weather-settings = Настройки погоды

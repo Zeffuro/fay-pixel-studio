@@ -1,0 +1,407 @@
+mod transition;
+use super::{EventOutput, Interrupt, Pending, Resume, SequenceEnd};
+use crate::playback::{Job, Shared, Snapshot, State, clips::LiveRhythm, collect_status};
+use anyhow::{Context, Result};
+use pixel_core::{Canvas, Registry, Scene};
+use std::sync::{Arc, Weak, atomic::Ordering};
+use std::time::{Duration, Instant};
+
+enum Showing {
+    Timed(Pending, u64, u64),
+    Scheduled(Arc<Interrupt>),
+    Live(Arc<Scene>),
+}
+
+fn offset<T>(saved: &Option<(Weak<T>, Duration)>, item: &Arc<T>) -> Duration {
+    saved
+        .as_ref()
+        .filter(|(old, _)| old.as_ptr() == Arc::as_ptr(item))
+        .map_or(Duration::ZERO, |(_, elapsed)| *elapsed)
+}
+
+impl State {
+    fn owns_cue(&self, cue: &Arc<Interrupt>) -> bool {
+        self.schedule
+            .front()
+            .is_some_and(|(next, _)| Arc::ptr_eq(next, cue))
+    }
+}
+
+impl Job {
+    pub(in crate::playback) fn finish_events(
+        &self,
+        registry: &Registry,
+        shared: &Shared,
+        snapshot: &mut Snapshot,
+        output: EventOutput<'_>,
+    ) -> Result<()> {
+        let mut state = shared.state.lock().unwrap();
+        if state.cancelled(self.id) {
+            return Ok(());
+        }
+        // Close admission atomically with draining cues accepted at the playlist boundary.
+        state.standalone = true;
+        drop(state);
+        self.show_events(registry, shared, snapshot, output)?;
+        if let Some(error) = snapshot.error.take() {
+            anyhow::bail!(error);
+        }
+        Ok(())
+    }
+
+    pub(in crate::playback) fn show_events(
+        &self,
+        registry: &Registry,
+        shared: &Shared,
+        snapshot: &mut Snapshot,
+        mut output: EventOutput<'_>,
+    ) -> Result<bool> {
+        let mut recall = false;
+        let mut canvas = Canvas::default();
+        let mut scheduled_position = None;
+        let mut live_position = None;
+        let mut displayed_cue = Weak::new();
+        loop {
+            let showing = {
+                let mut state = shared.state.lock().unwrap();
+                if !state.can_show(self.id) {
+                    return Ok(recall);
+                }
+                state.expire_events();
+                if let Some(next) = state.next_event() {
+                    let source_generation = next.source.load(Ordering::Relaxed);
+                    Showing::Timed(next, state.event_generation, source_generation)
+                } else if let Some((cue, _)) = state.schedule.front() {
+                    Showing::Scheduled(cue.clone())
+                } else if let Some(scene) = &state.live {
+                    Showing::Live(scene.clone())
+                } else {
+                    return Ok(recall);
+                }
+            };
+            let valid = |state: &State| {
+                state.can_schedule(self.id)
+                    && match &showing {
+                        Showing::Timed(p, generation, source_generation) => {
+                            state.event_generation == *generation
+                                && p.source.load(Ordering::Relaxed) == *source_generation
+                        }
+                        Showing::Scheduled(cue) => {
+                            state.owns_cue(cue) && !state.events.iter().any(Pending::ready)
+                        }
+                        Showing::Live(scene) => {
+                            state.owns_live(scene)
+                                && state.schedule.is_empty()
+                                && !state.events.iter().any(Pending::ready)
+                        }
+                    }
+            };
+            let (source, duration_ms, slot, position) = match &showing {
+                Showing::Timed(p, ..) => (
+                    &p.event.scene,
+                    Some(p.event.duration_ms),
+                    p.event.slot,
+                    Duration::ZERO,
+                ),
+                Showing::Scheduled(cue) => (
+                    &cue.scene,
+                    Some(cue.duration_ms),
+                    None,
+                    offset(&scheduled_position, cue),
+                ),
+                Showing::Live(scene) => (scene.as_ref(), None, None, offset(&live_position, scene)),
+            };
+            let start_ms = position.as_millis() as u64;
+            let slot = slot.filter(|s| snapshot.event_slots.contains(s));
+            let prepared = (|| -> Result<_> {
+                let scene = source.prepare(registry, self.wall.size())?;
+                let program = match &output {
+                    EventOutput::Native(panel, _) if slot.is_none() => {
+                        self.wall.panel_program(&scene).filter(|p| {
+                            panel.supports_program(p)
+                                && (start_ms == 0
+                                    || !matches!(p, pixel_outputs::PanelProgram::Stopwatch))
+                        })
+                    }
+                    _ => None,
+                };
+                let text = match &output {
+                    EventOutput::Native(panel, _)
+                        if start_ms == 0
+                            && slot.is_none()
+                            && program.is_none()
+                            && panel.supports_text() =>
+                    {
+                        self.wall
+                            .timed_text(&scene, duration_ms)
+                            .filter(|run| panel.supports_text_run(run))
+                    }
+                    _ => None,
+                };
+                let clip = if matches!(output, EventOutput::Native(..))
+                    && slot.is_none()
+                    && text.is_none()
+                    && program.is_none()
+                    && !scene.requires_live_input()
+                {
+                    match duration_ms.map(|ms| ms.saturating_sub(start_ms)) {
+                        Some(ms @ 10..=10_000) => {
+                            crate::sample_temporary(&scene, &self.wall, start_ms, ms)?
+                        }
+                        None if let Some(ms @ 10..=10_000) = scene.loop_duration_ms() => {
+                            crate::sample_from(&scene, &self.wall, start_ms, ms).unwrap_or_default()
+                        }
+                        _ => Vec::new(),
+                    }
+                } else {
+                    Vec::new()
+                };
+                Ok((scene, clip, text, program))
+            })();
+            let (scene, clip, text, program) = match prepared {
+                Ok(pair) => pair,
+                Err(error) => {
+                    let mut state = shared.state.lock().unwrap();
+                    if !valid(&state) {
+                        continue;
+                    }
+                    snapshot.error = Some(format!("{}: {error:#}", source.name));
+                    if let Showing::Scheduled(_) = &showing {
+                        state.schedule.pop_front();
+                    }
+                    if let Showing::Live(_) = &showing {
+                        if state.standalone {
+                            return Err(error).with_context(|| source.name.clone());
+                        }
+                        state.live = None;
+                    }
+                    continue;
+                }
+            };
+            let duration = duration_ms.map_or(Duration::MAX, Duration::from_millis);
+            let upload = crate::playback::clips::Upload::new(&scene, &clip);
+            let live = slot.is_none()
+                && text.is_none()
+                && program.is_none()
+                && matches!(&output, EventOutput::Native(panel, _)
+                    if clip.is_empty() || !upload.fits(&**panel));
+            let animated = scene.animated();
+            let mut rhythm = LiveRhythm::default();
+            rhythm.start(scene.requires_live_input(), program);
+            let mut start = Instant::now();
+            let mut first = true;
+            let mut last_frame = None;
+            loop {
+                let elapsed = if first {
+                    position
+                } else {
+                    position + start.elapsed()
+                };
+                if elapsed >= duration {
+                    break;
+                }
+                if !first
+                    && live
+                    && scene.smooth_frames()
+                    && let EventOutput::Native(panel, _) = &output
+                {
+                    let delay = panel.transition_delay().min(duration - elapsed);
+                    if !delay.is_zero() {
+                        let state = shared.state.lock().unwrap();
+                        if !valid(&state) {
+                            break;
+                        }
+                        drop(shared.wake.wait_timeout(state, delay).unwrap());
+                        continue;
+                    }
+                }
+                let mut frames = Vec::new();
+                let frame = if first || animated {
+                    scene.render(elapsed.as_millis() as u64, &mut canvas);
+                    if live
+                        || matches!(&output, EventOutput::Stream(outputs) if !outputs.is_empty())
+                    {
+                        frames = self.wall.split(&canvas.rgb).map_err(anyhow::Error::msg)?;
+                    }
+                    Some(Arc::new(std::mem::take(&mut canvas.rgb)))
+                } else {
+                    None
+                };
+                let mut state = shared.state.lock().unwrap();
+                if !valid(&state) {
+                    break;
+                }
+                if first && let Showing::Timed(p, ..) = &showing {
+                    if p.queued.elapsed() >= p.lifetime {
+                        state.events.retain(|p| p.priority != u8::MAX);
+                        break;
+                    }
+                    state.release_report();
+                    for step in state
+                        .events
+                        .iter_mut()
+                        .take_while(|step| step.priority == u8::MAX)
+                    {
+                        step.lifetime = Duration::MAX;
+                    }
+                }
+                if let Some(frame) = frame {
+                    snapshot.frame = frame;
+                }
+                snapshot.event_elapsed_ms = elapsed.as_millis() as u64;
+                if first {
+                    snapshot.event = Some(source.name.clone());
+                    snapshot.paused = false;
+                    snapshot.event_duration_ms = duration_ms.unwrap_or_default();
+                    snapshot.scheduled = matches!(&showing, Showing::Scheduled(_));
+                    if let Showing::Scheduled(cue) = &showing
+                        && displayed_cue.as_ptr() != Arc::as_ptr(cue)
+                    {
+                        displayed_cue = Arc::downgrade(cue);
+                        snapshot.schedule_cue += 1;
+                    }
+                    snapshot.set_sources(&scene);
+                    snapshot.live_scene = duration_ms.is_none();
+                    if snapshot.live_scene {
+                        recall = state.resume == Resume::RecallSlot;
+                    }
+                    snapshot.slots_active = false;
+                    snapshot.recalled_slot = None;
+                    snapshot.native_text = text.is_some();
+                    snapshot.native_program = program.is_some();
+                    snapshot.live_frames = live;
+                }
+                if state.standalone && snapshot.live_scene {
+                    snapshot.scene.clone_from(&source.name);
+                    snapshot.elapsed_ms = elapsed.as_millis() as u64;
+                }
+                let update = if first {
+                    None
+                } else {
+                    rhythm.changed(&self.wall, &scene)
+                };
+                let changed = live && !frames.is_empty() && last_frame.as_ref() != frames.first();
+                if (first || update.is_some() || changed)
+                    && let EventOutput::Native(panel, touched) = &mut output
+                {
+                    **touched = true;
+                    snapshot.uploading = first;
+                    let previous = state.snapshot.frame.clone();
+                    state.align = None;
+                    state.snapshot = snapshot.clone();
+                    state.snapshot.frame = previous;
+                    if first {
+                        state.snapshot.pending_frame = Some(crate::playback::PendingFrame {
+                            name: source.name.clone(),
+                            pixels: snapshot.frame.clone(),
+                        });
+                    }
+                    drop(state);
+                    if let Some(slot) = slot {
+                        panel
+                            .play_slots(&[slot])
+                            .map_err(anyhow::Error::msg)
+                            .context("Event recall")?;
+                    } else if let Some(program) = update.as_ref().or(program.as_ref()) {
+                        panel
+                            .send_program(program)
+                            .map_err(anyhow::Error::msg)
+                            .context("Panel program")?;
+                        snapshot.sent += 1;
+                    } else if live {
+                        panel
+                            .send_live(
+                                last_frame.as_ref().filter(|_| scene.smooth_frames()),
+                                &frames[0],
+                            )
+                            .map_err(anyhow::Error::msg)
+                            .context("Event frame")?;
+                        last_frame = frames.pop();
+                        snapshot.sent += 1;
+                    } else if let Some(text) = &text {
+                        panel
+                            .send_text(text)
+                            .map_err(anyhow::Error::msg)
+                            .context("Panel text")?;
+                        snapshot.sent += 1;
+                    } else {
+                        snapshot.recalled_slot = upload.play(*panel).context("Event playback")?;
+                        snapshot.sent += 1;
+                    }
+                    if first && (slot.is_some() || snapshot.recalled_slot.is_some()) {
+                        shared.wait_for_slot(
+                            self.id,
+                            self.recalled_clock(panel.slot_clock())?,
+                            valid,
+                        );
+                    }
+                    snapshot.uploading = false;
+                    state = shared.state.lock().unwrap();
+                    if state.id == self.id {
+                        state.snapshot.sent = snapshot.sent;
+                        if live {
+                            // A newer edit can supersede this scene during a successful frame write.
+                            state.snapshot.frame.clone_from(&snapshot.frame);
+                            state.snapshot.pending_frame = None;
+                        }
+                    }
+                    if !valid(&state) {
+                        break;
+                    }
+                }
+                if first {
+                    start = Instant::now();
+                }
+                if let EventOutput::Stream(outputs) = &output {
+                    for (route, frame) in outputs.iter().zip(frames) {
+                        if first {
+                            route.invalidate();
+                        }
+                        if let Err(error) = route.offer_live(frame, scene.smooth_frames()) {
+                            snapshot.error.get_or_insert(error);
+                        }
+                    }
+                    collect_status(snapshot, outputs);
+                }
+                state.snapshot = snapshot.clone();
+                first = false;
+                let remaining = duration.saturating_sub(position + start.elapsed());
+                let wait = if animated || duration_ms.is_none() || snapshot.scheduled {
+                    remaining.min(Duration::from_millis(50))
+                } else {
+                    remaining
+                };
+                let wait = if live
+                    && scene.smooth_frames()
+                    && let EventOutput::Native(panel, _) = &output
+                {
+                    wait.max(panel.transition_delay()).min(remaining)
+                } else {
+                    wait
+                };
+                drop(shared.wake.wait_timeout(state, wait).unwrap());
+            }
+            let elapsed = if first {
+                position
+            } else {
+                position + start.elapsed()
+            };
+            if !first && elapsed >= duration && !matches!(showing, Showing::Live(_)) {
+                self.finish_sequence(shared, snapshot, &mut output, &showing)?;
+            }
+            match &showing {
+                Showing::Scheduled(cue) if elapsed >= duration => {
+                    let mut state = shared.state.lock().unwrap();
+                    if state.owns_cue(cue) {
+                        state.schedule.pop_front();
+                    }
+                }
+                Showing::Scheduled(cue) => {
+                    scheduled_position = Some((Arc::downgrade(cue), elapsed))
+                }
+                Showing::Live(scene) => live_position = Some((Arc::downgrade(scene), elapsed)),
+                Showing::Timed(..) => {}
+            }
+        }
+    }
+}

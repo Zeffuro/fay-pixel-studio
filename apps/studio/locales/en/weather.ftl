@@ -1,0 +1,10 @@
+weather-query = Town or Dutch postcode
+weather-apply = Use location
+weather-reload = Refresh
+weather-remove = Clear
+weather-empty = Choose a location first.
+weather-loading = Updating weather…
+weather-failed = Couldn't update. Check your location or try again.
+weather-provider = Open-Meteo receives your location. Updates every 10 min.
+weather-cached = Last reading
+weather-settings = Weather settings

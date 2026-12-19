@@ -1,0 +1,10 @@
+weather-query = Ort oder niederländische Postleitzahl
+weather-apply = Standort verwenden
+weather-reload = Aktualisieren
+weather-remove = Leeren
+weather-empty = Wähle zuerst einen Standort.
+weather-loading = Wetter wird aktualisiert…
+weather-failed = Aktualisierung fehlgeschlagen. Prüfe deinen Standort oder versuche es erneut.
+weather-provider = Open-Meteo erhält deinen Standort. Aktualisierung alle 10 Min.
+weather-cached = Letzter Messwert
+weather-settings = Wettereinstellungen

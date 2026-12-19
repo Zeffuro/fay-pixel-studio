@@ -1,0 +1,17 @@
+match-data = ESPN-wedstrijddata
+match-waiting = Wachten op wedstrijddetails…
+match-period = Periode
+match-no-clock = Klok ontbreekt
+match-coverage = Beschikbare gegevens
+match-commentary = Commentaar
+match-highlights = Sleutelmomenten
+match-score-only = Score en status
+match-corners = Corners
+match-red = Rode kaarten
+match-yellow = Gele kaarten
+match-penalties = Strafschoppen
+match-activity = Recente activiteit
+match-raw = ESPN-JSON bekijken
+match-search = JSON-regels filteren
+match-copy = Volledige JSON kopiëren
+match-size-limit = Dit antwoord is te groot om te bekijken.

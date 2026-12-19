@@ -1,0 +1,115 @@
+name: Desktop
+on:
+  pull_request:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Create a draft release for the selected existing version tag
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: always
+
+jobs:
+  plugin:
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/stream-deck.yml
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-tools
+      - run: cargo fmt --all --check
+      - name: Check dependency notices
+        if: runner.os == 'Linux'
+        run: node scripts/notices.mjs --check
+      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - run: cargo test --locked --workspace --all-features
+
+  package:
+    needs: [test, plugin]
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-tools
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: runner.os != 'Linux'
+        with:
+          name: fay-pixel-studio-stream-deck
+          path: plugin
+      - name: Build and verify portable archive
+        shell: pwsh
+        env:
+          FAY_TWITCH_CLIENT_ID: ${{ vars.FAY_TWITCH_CLIENT_ID }}
+        run: |
+          rustup component add rust-docs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!$IsLinux) {
+            $env:FAY_STREAM_DECK_PLUGIN = (Resolve-Path plugin/com.zeffuro.fay-pixel-studio.streamDeckPlugin).Path
+          }
+          ./scripts/build-release.ps1
+          ./scripts/package.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-${{ matrix.os }}
+          path: |
+            target/packages/*.zip
+            target/packages/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  draft:
+    if: github.event_name == 'workflow_dispatch' && inputs.draft
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Verify the selected tag and create a draft
+        working-directory: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+          name="fay-pixel-studio-${GITHUB_REF_NAME#v}"
+          assets=(
+            "$name-x86_64-pc-windows-msvc.zip"
+            "$name-x86_64-unknown-linux-gnu.tar.gz"
+            "$name-aarch64-apple-darwin.tar.gz"
+            "$name-x86_64-apple-darwin.tar.gz"
+            com.zeffuro.fay-pixel-studio.streamDeckPlugin
+          )
+          for file in "${assets[@]}"; do
+            [[ -s "$file" ]] || { echo "Missing or empty release asset $file" >&2; exit 1; }
+          done
+          sha256sum "${assets[@]}" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --generate-notes

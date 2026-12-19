@@ -1,0 +1,10 @@
+weather-query = Localidad o código postal de los Países Bajos
+weather-apply = Usar ubicación
+weather-reload = Actualizar
+weather-remove = Borrar
+weather-empty = Elige primero una ubicación.
+weather-loading = Actualizando el tiempo…
+weather-failed = No se pudo actualizar. Revisa la ubicación o inténtalo de nuevo.
+weather-provider = Open-Meteo recibe tu ubicación. Los datos se actualizan cada 10 min.
+weather-cached = Última lectura
+weather-settings = Ajustes del tiempo

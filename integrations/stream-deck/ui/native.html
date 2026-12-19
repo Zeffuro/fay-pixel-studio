@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src ws://127.0.0.1:*">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="i18n.js"></script>
+  <script defer src="native.js"></script>
+  <title>Fay Pixel Studio</title>
+</head>
+<body>
+  <p id="toggle" role="status" hidden></p>
+  <section id="picker" hidden>
+    <label id="label" for="filter" data-i18n>Target</label>
+    <input id="filter" type="search" placeholder="Search…" autocomplete="off">
+    <div class="row">
+      <button id="prev" aria-label="Previous"></button>
+      <select id="choice" aria-label="Target"></select>
+      <button id="next" aria-label="Next"></button>
+    </div>
+    <p id="hint"></p>
+  </section>
+  <label id="preview-label" hidden><input id="preview" type="checkbox"> <span data-i18n>Scene preview</span></label>
+  <div class="row"><button id="refresh" data-i18n>Refresh</button><button id="clear" hidden data-i18n>Unassign</button></div>
+  <p id="status" role="status" data-i18n>Connecting to Studio…</p>
+</body>
+</html>

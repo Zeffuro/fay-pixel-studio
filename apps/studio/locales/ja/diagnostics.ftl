@@ -1,0 +1,17 @@
+match-data = ESPN 試合データ
+match-waiting = 試合の詳細を待機中…
+match-period = 試合区分
+match-no-clock = 時計なし
+match-coverage = 中継
+match-commentary = 実況
+match-highlights = 主なイベント
+match-score-only = スコアと状況
+match-corners = コーナーキック
+match-red = レッドカード
+match-yellow = イエローカード
+match-penalties = PK 試行数
+match-activity = 直近の動き
+match-raw = ESPN JSON を表示
+match-search = JSON の行を絞り込む
+match-copy = JSON 全体をコピー
+match-size-limit = 応答が大きすぎて表示できません。

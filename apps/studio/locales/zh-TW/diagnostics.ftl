@@ -1,0 +1,17 @@
+match-data = ESPN 比賽資料
+match-waiting = 正在等待比賽詳情…
+match-period = 比賽階段
+match-no-clock = 無計時
+match-coverage = 資料範圍
+match-commentary = 解說
+match-highlights = 關鍵事件
+match-score-only = 比分和狀態
+match-corners = 角球
+match-red = 紅牌
+match-yellow = 黃牌
+match-penalties = 十二碼罰球次數
+match-activity = 近期動態
+match-raw = 檢視 ESPN JSON
+match-search = 篩選 JSON 行
+match-copy = 複製完整 JSON
+match-size-limit = 回應內容過大，無法檢視。

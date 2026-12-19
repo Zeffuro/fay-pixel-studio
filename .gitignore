@@ -1,0 +1,13 @@
+/.dev_docs/
+/target/
+*.exe
+*.pdb
+*.dmp
+*.log
+*.tmp
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+*.pixel.json

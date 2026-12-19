@@ -1,0 +1,10 @@
+weather-query = 도시 또는 네덜란드 우편번호
+weather-apply = 위치 사용
+weather-reload = 새로 고침
+weather-remove = 지우기
+weather-empty = 위치를 먼저 선택하세요.
+weather-loading = 날씨 업데이트 중…
+weather-failed = 업데이트할 수 없습니다. 위치를 확인하거나 다시 시도하세요.
+weather-provider = Open-Meteo에 위치를 전송합니다. 10분마다 갱신합니다.
+weather-cached = 최근 관측값
+weather-settings = 날씨 설정

@@ -1,0 +1,17 @@
+match-data = Dane meczu z ESPN
+match-waiting = Oczekiwanie na szczegóły meczu…
+match-period = Część meczu
+match-no-clock = Brak zegara
+match-coverage = Zakres relacji
+match-commentary = Komentarz
+match-highlights = Najważniejsze zdarzenia
+match-score-only = Wynik i status
+match-corners = Rzuty rożne
+match-red = Czerwone kartki
+match-yellow = Żółte kartki
+match-penalties = Wykonane rzuty karne
+match-activity = Ostatnia aktywność
+match-raw = Pokaż JSON z ESPN
+match-search = Filtruj wiersze JSON
+match-copy = Kopiuj cały JSON
+match-size-limit = Odpowiedź jest zbyt duża, aby ją wyświetlić.

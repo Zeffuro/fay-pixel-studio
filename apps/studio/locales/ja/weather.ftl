@@ -1,0 +1,10 @@
+weather-query = 市区町村またはオランダの郵便番号
+weather-apply = この場所を使う
+weather-reload = 更新
+weather-remove = クリア
+weather-empty = 先に場所を選んでください。
+weather-loading = 天気を更新中…
+weather-failed = 更新できません。場所を確認するか再試行してください。
+weather-provider = Open-Meteo に位置情報を送信します。10 分ごとに更新します。
+weather-cached = 最新の観測値
+weather-settings = 天気設定

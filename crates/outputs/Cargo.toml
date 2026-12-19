@@ -1,0 +1,10 @@
+[package]
+name = "pixel-outputs"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+pixel-core.workspace = true
+serde.workspace = true

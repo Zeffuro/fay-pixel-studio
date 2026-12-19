@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src ws://127.0.0.1:*">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="i18n.js"></script>
+  <script defer src="inspector.js"></script>
+  <title>Fay Pixel Studio</title>
+</head>
+<body>
+  <form id="add">
+    <label for="url" data-i18n>Button URL</label>
+    <div class="row">
+      <input id="url" type="password" placeholder="Paste from Studio" autocomplete="off" required maxlength="4130">
+      <button id="save" disabled data-i18n>Assign</button>
+    </div>
+  </form>
+  <p data-i18n>Copy a button URL from Settings &gt; Stream Deck in Fay Pixel Studio. Keep Studio running.</p>
+  <section id="library" hidden>
+    <label for="filter" data-i18n>Saved buttons</label>
+    <input id="filter" type="search" placeholder="Search buttons" autocomplete="off">
+    <div class="row">
+      <button id="prev" aria-label="Previous button"></button>
+      <select id="choice" aria-label="Assign saved button"></select>
+      <button id="next" aria-label="Next button"></button>
+    </div>
+    <div class="row">
+      <button id="clear" data-i18n>Unassign</button>
+      <button id="forget" data-i18n>Forget button</button>
+    </div>
+  </section>
+  <p id="status" role="status" data-i18n>Connecting to plugin…</p>
+</body>
+</html>

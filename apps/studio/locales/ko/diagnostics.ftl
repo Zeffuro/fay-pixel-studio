@@ -1,0 +1,17 @@
+match-data = ESPN 경기 데이터
+match-waiting = 경기 세부 정보 대기 중…
+match-period = 경기 구간
+match-no-clock = 시계 없음
+match-coverage = 중계
+match-commentary = 문자 중계
+match-highlights = 주요 이벤트
+match-score-only = 점수 및 상태
+match-corners = 코너킥
+match-red = 레드카드
+match-yellow = 옐로카드
+match-penalties = 페널티킥 시도
+match-activity = 최근 활동
+match-raw = ESPN JSON 보기
+match-search = JSON 줄 필터링
+match-copy = 전체 JSON 복사
+match-size-limit = 응답이 너무 커서 확인할 수 없습니다.

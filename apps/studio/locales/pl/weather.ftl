@@ -1,0 +1,10 @@
+weather-query = Miejscowość lub holenderski kod pocztowy
+weather-apply = Użyj lokalizacji
+weather-reload = Odśwież
+weather-remove = Wyczyść
+weather-empty = Najpierw wybierz lokalizację.
+weather-loading = Aktualizowanie pogody…
+weather-failed = Nie udało się zaktualizować pogody. Sprawdź lokalizację lub spróbuj ponownie.
+weather-provider = Open-Meteo otrzymuje Twoją lokalizację. Dane są odświeżane co 10 min.
+weather-cached = Ostatni odczyt
+weather-settings = Ustawienia pogody

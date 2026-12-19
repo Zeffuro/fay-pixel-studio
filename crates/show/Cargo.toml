@@ -1,0 +1,14 @@
+[package]
+name = "pixel-show"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = "1"
+serde = { workspace = true, features = ["rc"] }
+serde_json.workspace = true
+pixel-core.workspace = true
+pixel-outputs.workspace = true
+pixel-timeline.workspace = true

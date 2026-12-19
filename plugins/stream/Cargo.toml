@@ -1,0 +1,33 @@
+[package]
+name = "pixel-stream"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+pixel-http.workspace = true
+ureq = { version = "3.3", default-features = false }
+base64 = "0.23"
+form_urlencoded = "1"
+image = { workspace = true, features = ["png", "gif", "webp"] }
+serde.workspace = true
+sha2 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+percent-encoding = "2"
+rand = "0.9"
+serde_json.workspace = true
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+tungstenite = { version = "0.29", features = ["rustls-tls-webpki-roots"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6", features = ["windows-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6", features = ["apple-native"] }
+native-tls = "0.2"
+tungstenite = "0.29"

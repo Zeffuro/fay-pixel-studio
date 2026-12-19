@@ -1,0 +1,10 @@
+weather-query = Plaats of Nederlandse postcode
+weather-apply = Locatie gebruiken
+weather-reload = Vernieuwen
+weather-remove = Wissen
+weather-empty = Kies eerst een locatie.
+weather-loading = Weer ophalen…
+weather-failed = Bijwerken mislukt. Controleer je locatie of probeer het opnieuw.
+weather-provider = Open-Meteo ontvangt je locatie. Elke 10 min bijgewerkt.
+weather-cached = Laatste meting
+weather-settings = Weerinstellingen

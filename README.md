@@ -1,0 +1,47 @@
+# Fay Pixel Studio
+
+Build scenes, draw pixel animations and play timed playlists on a Bluetooth LED matrix. Fay Pixel Studio is a Rust desktop editor with a standalone player. It supports Action BK-Light panels and works in preview mode without a display.
+
+![Studio editing a 64 × 16 sunset while Winter Village plays in the output monitor](docs/screenshots/canvas.png)
+
+## Try it
+
+With [Rust and the native build tools](docs/getting-started.md#run) installed, run the editor from the repository root.
+
+```sh
+cargo run --locked --release
+```
+
+On first launch, choose **Explore without a display** and **Start with the North Pole example**. Add a few standalone scenes, pick the plugin tabs you want and finish setup. Click **Preview list** to watch [North Pole](projects/north-pole/north-pole.json) while you edit another scene. Right-click the corner preview to move it to the top bar.
+
+![Setup with Audio EQ, Clock and the North Pole example selected](docs/screenshots/setup.png)
+
+On a real panel, start with the defaults. Studio uses temporary memory until you give it permission to replace saved clips. For faster transitions on a repeating playlist, see [How panel memory works](docs/getting-started.md#how-panel-memory-works).
+
+Use **Profiles → Export package** to [share a scene or playlist or make a private backup](docs/getting-started.md#backups-and-sharing). Including remembered accounts requires password encryption.
+
+[Getting started](docs/getting-started.md) covers panel setup, schedules, widgets, audio EQ and stream alerts. The [Stream Deck plugin](integrations/stream-deck/README.md) adds scene keys, playback controls and toggles. See [Building release packages](docs/releasing.md) for CI and portable builds.
+
+## Inside Studio
+
+Draw on transparent layers, compare frames and adjust the timing of each one in **Plugins → Pixel editor**.
+
+![Pixel editor with a six-frame sunset animation and frame thumbnails](docs/screenshots/pixels.png)
+
+Follow live matches, replay saved highlights or use **Football → Manual match** to run your own scoreboard.
+
+![Manual match controls with a 1–1 scoreboard and a late equalizer](docs/screenshots/football.png)
+
+## Acknowledgements
+
+**Faynominaal** created the original, unreleased Python version of Fay Pixel Studio. He gave his blessing for this independent Rust rewrite and its release.
+
+The BK-Light driver builds on the work of [Puparia (Pupariaa)](https://github.com/Pupariaa/Bk-Light-AppBypass) on the Bluetooth protocol and Python transport ([MIT notice](plugins/bk-light/LICENSE-BK-LIGHT.txt)). Thanks to [ben4096](https://github.com/ben4096/actionled#the-protocol) for documenting ACT1025 playback and [sphings79](https://github.com/sphings79/ha-ble-led-pixel-display/blob/main/docs/protocol.md) for the slot commands and block transfers.
+
+The [pypixelcolor](https://github.com/lucagoc/pypixelcolor) contributors documented differences between panel firmware versions and how they handle animation transfers.
+
+Studio uses [egui](https://github.com/emilk/egui) and its bundled fonts, along with [Tiny5](plugins/sources/fonts/OFL-Tiny5.txt) for small displays.
+
+## License
+
+Fay Pixel Studio is released under the [MIT License](LICENSE). See [Third-party notices](THIRD_PARTY.md) for the driver, fonts, dependencies and artwork.

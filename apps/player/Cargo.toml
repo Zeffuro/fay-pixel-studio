@@ -1,0 +1,22 @@
+[package]
+name = "fay-player"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = "1"
+pixel-show = { path = "../../crates/show" }
+pixel-core.workspace = true
+pixel-outputs.workspace = true
+pixel-sources.workspace = true
+pixel-football = { workspace = true, optional = true }
+pixel-bk-light = { path = "../../plugins/bk-light" }
+
+[dev-dependencies]
+gif = "0.14"
+
+[features]
+default = ["football"]
+football = ["dep:pixel-football"]

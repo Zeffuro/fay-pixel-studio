@@ -1,0 +1,10 @@
+weather-query = 城镇或荷兰邮编
+weather-apply = 使用此位置
+weather-reload = 刷新
+weather-remove = 清除
+weather-empty = 请先选择位置。
+weather-loading = 正在更新天气…
+weather-failed = 无法更新。请检查所在位置或重试。
+weather-provider = 您的位置会发送给 Open-Meteo。每 10 分钟更新一次。
+weather-cached = 上次读数
+weather-settings = 天气设置

@@ -1,0 +1,66 @@
+name: Stream Deck plugin
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      bundle_studio:
+        description: Build Windows Studio with the plugin installer included
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - "integrations/stream-deck/**"
+      - "apps/studio/src/deck.rs"
+      - "apps/studio/src/deck/**"
+      - ".github/workflows/stream-deck.yml"
+  push:
+    paths:
+      - "integrations/stream-deck/**"
+      - "apps/studio/src/deck.rs"
+      - "apps/studio/src/deck/**"
+      - ".github/workflows/stream-deck.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: integrations/stream-deck
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: integrations/stream-deck/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fay-pixel-studio-stream-deck
+          path: integrations/stream-deck/dist/*.streamDeckPlugin
+          if-no-files-found: error
+      - name: Build Studio with the Stream Deck plugin
+        if: github.event_name == 'workflow_dispatch' && inputs.bundle_studio
+        working-directory: .
+        shell: pwsh
+        env:
+          CARGO_INCREMENTAL: "0"
+        run: |
+          $env:FAY_STREAM_DECK_PLUGIN = (Resolve-Path 'integrations/stream-deck/dist/com.zeffuro.fay-pixel-studio.streamDeckPlugin').Path
+          rustup component add rust-docs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./scripts/build-release.ps1
+          ./scripts/package.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.event_name == 'workflow_dispatch' && inputs.bundle_studio
+        with:
+          name: fay-pixel-studio-windows
+          path: target/packages/*.zip
+          if-no-files-found: error

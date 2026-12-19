@@ -1,0 +1,280 @@
+# Getting started
+
+A Rust desktop editor and standalone player for pixel displays. This first version focuses on composing scenes, sequencing short animations and driving an Action BK-Light panel.
+
+## Run
+
+Use stable Rust with the platform's native build tools. Windows builds use the MSVC toolchain and Windows SDK. On Linux, install pkg-config, D-Bus and ALSA development headers and an OpenGL-capable desktop. On X11, install the xkbcommon X11 runtime (`libxkbcommon-x11-0` on Ubuntu). Bluetooth output also needs a working system Bluetooth service and permission to use it.
+
+```sh
+cargo run --locked --release
+cargo run --locked --release -p fay-player -- projects/north-pole/north-pole.json
+```
+
+## First launch
+
+1. Pick your language and theme. Choose **Explore without a display** or scan for your Bluetooth panel. Check the dimensions. **Test connection** checks the link without displaying anything.
+2. Choose standalone scenes such as **Audio EQ**, **Clock** and **Text**. They appear in **Scenes**. Add them to a playlist when you want them to rotate. In an empty profile you can also load the six-cue **North Pole** example. Configure EQ in **Plugins → Audio EQ**.
+3. Pick the plugin tabs you want beside Canvas. Open a hidden tab again from **Plugins**. Choose teams in Football and connect accounts in Stream Alerts.
+4. Choose the output monitor position, LED appearance and editing preferences. **Finish setup** saves your choices. **Save and play on display** starts an eligible playlist when offered. [Panel memory](#how-panel-memory-works) stays opt-in.
+
+To revisit setup, stop playback, close any open drawing and choose **Settings → General → Run setup again** in a managed profile. Right-click the output monitor during playback to move it between the top and bottom bars or toggle LED gaps.
+
+Choose a language in **Settings → General** or follow the system language. Studio, its source controls and the football plugin support English, Dutch, German, Spanish, French, Italian, Polish, Brazilian Portuguese, Russian, Japanese, Korean, Simplified Chinese and Traditional Chinese. New clock and date layers follow the interface language. You can override it per layer. For text beyond the bundled character set, choose an installed font that covers your script.
+
+## Output styles
+
+In **Settings**, search for **Output styles**. Save a named style, then choose which groups to apply. **Football** covers the scoreboard, next match, kickoff countdown and event lettering. Turn on the separate wording options to restore saved football or Stream Alerts text. Your custom icons, alert routing and saved scenes stay in place.
+
+## Scenes and playlists
+
+Under **Display mode**, choose **Manual scenes** to keep one scene on screen. Click another scene to switch immediately. **Timed playlist** plays scenes in order for their assigned durations. While the playlist runs, selecting a scene opens it for editing. **Show on display** switches to manual control. Returning to a saved loop restarts the interrupted cue from its slot.
+
+**Layers** lists the contents of the selected scene. Drag a layer on the canvas or nudge it with the arrow keys.
+
+Open **Plugins → Pixel editor** or choose **Add layer → Pixel art** to draw. Right-click to erase. Use **Select** to move an area, copy it to the next frame or split it into a layer. Set **In-between frames** before dragging to animate a move. **Apply** saves the drawing in the scene. Reopen it from the Inspector.
+
+Use **Pixel library** to name and save a drawing or selection for reuse in the same project. Saved sprites keep their layers and frame timing even if you cancel the current drawing.
+
+Drag a saved sprite onto the drawing to place it. Aseprite imports preserve ordinary layers and frame timing. When a blend or group opacity needs a composite, Studio adds a visible **[Merged]** layer and keeps the original layers hidden. Editing a hidden layer leaves the merged pixels unchanged.
+
+Export a sprite to keep editable frames, a PNG for the current frame or a GIF for the animation. An active selection crops the export.
+
+If the saved loop is ahead of the preview or behind it, open **Sync preview** in the timeline and click the scene as it starts on the display. This adjusts Studio’s clock without sending a command.
+
+For a BK-Light 64 × 16 with firmware 14.02 / 7.04, **Displays** offers **Direct return after EQ**. If the bars linger, set **Preview delay after EQ** to the measured gap. This adjustment belongs to that display and applies once on return to saved slots.
+
+On **Canvas**, scroll to zoom, drag with the middle button to pan and click **Fit** to reset. Turn on **Bounds** to resize layers with handles. Alt-drag an edge to crop it. Lock a layer in **Layers** to keep it in place. The corner monitor shows estimated output during playback. Click it to open **Output**.
+
+In **Displays**, add up to four panels and pick their positions. A pair can sit side by side or stack vertically. Leave addresses empty to try the combined canvas offline.
+
+In **Quick text**, **Panel text** sends fixed 8 × 16 character masks for the panel to animate. **Styled text** renders compact lettering, opacity, edges, outlines and shadows. Set size to zero for the original pixel grid. Tiny fits 16 letters across a 64-pixel display, Medium fits 10 and Arcade fits 8.
+
+Tiny5 uses the [SIL Open Font License](../plugins/sources/fonts/OFL-Tiny5.txt). Python imports keep Tiny5 and use Hack for other fonts.
+
+**Add to playlist** links a scene to a timed cue. **North Pole** loops six Christmas cues in 48 seconds. Choose **Rehearse playlist** or right-click a cue and choose **Rehearse cue** to watch it locally while the display keeps playing. The timeline shows the running version until you choose **Play updated playlist**.
+
+To delete a playlist, click the bin beside its name. Review the affected cues and schedule rows before confirming. Your scenes stay in the library. Deleting the last playlist creates an empty one.
+
+Click anywhere inside a timeline card to play from that position. During output the timeline follows the playing snapshot, including expanded nested playlists. While stopped a click starts local preview. On a Bluetooth panel an active transfer finishes first, then Studio sends the remaining portion of the requested cue. **LED gaps** and **Preview light** affect only the preview.
+
+Open **Settings** with Ctrl+, to search in English or Dutch. In **Preview**, you can enable LED gaps separately for the corner output monitor, Pixel editor and frame previews. All three start off and use the canvas lighting settings when enabled. Right-click the corner monitor to change its setting directly.
+
+Turn on **Darker off pixels** to keep black and near-black LEDs dim as you raise the preview light. **Sync redraws to monitor** requests continuous redraws during focused playback and can increase GPU use.
+
+Studio autosaves edits and reopens the last profile you used. Under **Profiles → New profile**, start blank or use the six-cue **North Pole** template. **Project → Save project only…** exports the project file and keeps the profile active.
+
+On supported desktops, closing the window keeps the app running. Open Studio again to restore it. **Project → Quit** exits. Change this in **Settings → General**. **Settings → Displays** can leave a confirmed slot loop playing after quit. Live alerts and audio require Studio to stay running.
+
+## Schedule
+
+For a daily clock, open **Schedule > Timed inserts**, add a row, choose **Scene**, then select your clock, time and duration. Save the row and check **Enable schedule**. Studio uses local time and must stay open. It can run in the tray.
+
+Rows at the same time play once in list order. Alerts take priority. Studio then returns to the previous scene or playlist. A stored GIF may restart from the beginning.
+
+Use **Rotation** to play several playlists and scenes in order. **Start rotation** applies changes. **Events** controls which services can interrupt playback and when to show automatic match coverage.
+
+## Text
+
+During playback, choose **Quick text** to preview a message, then **Show during playback** to interrupt the playlist for up to ten seconds. Playback resumes automatically. The message uses temporary memory.
+
+For a playlist cue, choose **Add layer → Native text**. A single full-screen, untransformed layer on an upright 64×16 BK-Light lets the panel animate up to 255 glyphs. The preview estimates motion and timing. In mixed playlists Studio recalls matching saved clips and uploads other animations to temporary memory. Layers with transforms, mixed scenes, other layouts and mid-cue seeks use rendered pixels. Use **Text / ticker** for adjustable font size and spacing. **Fit duration to scene** uses the longest visible animation or ticker pass.
+
+**Scroll right** keeps the message readable. **Scroll right (reversed)** shows the characters in reverse order. Both use the same panel effect.
+
+## Audio EQ
+
+In **Plugins → Audio EQ**, pick a playback device or input. On Windows, choosing a specific playback channel such as Sonar Media enables **Follow EQ scenes** by default. It listens during EQ playback and stops when the scene ends. Use **Start** for manual listening, including microphones. Closing the window ends manual listening. Linux requires a playback monitor and macOS requires a loopback input for system audio.
+
+**Auto gain** adapts to volume changes. Turn it off for manual gain up to 100×. **Built-in** offers 16 spectrum bands, mirror, waveform and peak views. **Panel rhythm** sends 11 levels to a compatible 64×16 display with a single untransformed layer.
+
+For a single full-screen built-in EQ on a 64×16 BK-Light display, try **Smooth panel transitions** with **Auto** transfer. The panel plays three 40 ms frames per update. This trades some responsiveness for smoother motion and uses no saved slots.
+
+Choose **Save as scene** for a standalone EQ or **Add to playlist** for a timed cue. Use **Audio input** to change the device for all EQ layers.
+
+On Windows, Studio uses Direct3D 12 by default. Set `FAY_OPENGL=1` before launch to use OpenGL.
+
+## BK-Light controls
+
+Use **Plugins → Test panel effects** to preview a mode or try it during playback. Clock faces 1–8 use local time.
+
+In **Settings → Preview**, choose **BK-Light 64 × 16** for 62% gaps, 180% preview light and 38% bloom. **Vivid LEDs** keeps the glow tight and saturated. **Darker off pixels** helps separate adjacent dots. Set **Bloom** to 0% for clean dots. These options only affect Studio’s preview. Adjust hardware brightness under **Displays**.
+
+Choose **Add layer** for a panel clock, rhythm bars, rhythm frame, scoreboard or stopwatch. **Use panel firmware** applies to a single full-size layer on an upright 64×16 display. Turn it off for Studio rendering. The preview approximates firmware timing, brightness and colors. On this model, scores use fixed panel text and Studio draws the stopwatch.
+
+Stop playback and open **Displays → Hardware controls** for power, device brightness and a temporary pixel sketch. **Stream individual frames → Stream raw RGB** enables experimental uncompressed streaming on the 64×16. Keep Studio connected while using it.
+
+## Football
+
+Open **Plugins** to enable live football or open the manual editor. In the Football tab, follow Feyenoord, browse clubs or choose a fixture by competition and date. Use **Add club or match** to follow more teams. Studio checks ESPN for today's fixtures every five minutes when idle, every minute for upcoming games and every 15 seconds during play. Teams in the same competition share a request. The first score sets a baseline. Later goals, kick-off, half-time and full-time can interrupt playback. The feed can lag the match.
+
+In **Alert visuals**, choose **Built-in**, **Panel text**, a GIF or image, or a copy of a project scene separately for the celebration, score, kickoff, halftime and full time. Scene copies keep media linked. Select the scene again to pick up layer edits.
+
+**Scoreboard style** sets separate fonts, size limits and colors for the score and clock. A size of zero fits the row automatically. The manual editor keeps these choices with the match.
+
+At half-time and full-time, the scoreboard keeps the final minute and added time when the feed provides them. If a final report omits the clock, Studio can use the time from the matching final score.
+
+Open **Match events → Player names and banners** to choose how player names fit, set the banner font and adjust the text color. Live events, lineups and archive replays share these settings. You can save them in an output style. A color chosen for an individual banner takes precedence.
+
+In **Match events**, enable extra alerts such as cards, substitutions or VAR. Choose **Cards**, **Banner** or **Cards then banner**. The archive has its own playback choice. Both use the designs in **Event labels, icons and banners**. Select a category, draw with the left mouse button and erase with the right. Leave the label blank to keep the score or original caption.
+
+Choose **Illustrated banners** to preview a set of messages with badges, portraits and event colors. **Reset this message** restores the selected event. **Restore all messages** restores automatic captions and default text styling for every event. These changes apply to both live alerts and replays and keep your icon drawings. If a player photo is missing, Studio uses your player icon or a numbered shirt.
+
+When several incidents arrive together, **Skip football alerts waiting longer than** sets how long each alert can wait to start. The default is 30 seconds. Set it to 0 to disable expiration. The queue still has limited space, and you can cancel pending alerts.
+
+Under **Preview data**, choose an incident from the followed match, the open archive match or the example. Studio uses the score at the time of the incident. In the archive, select a single event to preview that play. **Test this event on display** plays the preview once at normal speed, even when the archive replay speed is different.
+
+If lineups are unavailable, choose **Rehearse offline**. Studio looks for a saved lineup for the followed club or fixture and labels the source. If none is available, it uses example teams. Rehearsals start in local preview. Choose **Test on output** before selecting a lineup to send it to the display. **Stop football alerts** cancels the test.
+
+Set **Motion** for each event. **Always scroll** moves the whole banner once, left or right. **Scroll if too wide** centers it when it fits the display. **Still** keeps the banner in place and clips anything beyond the right edge.
+
+Use **Custom font and size for this event** to give a goal its own lettering. You can also set a scroll speed or a still duration for that event. Clear an override to follow the shared settings again. Replay speed scales the chosen pace. Live alerts still fit within ten seconds.
+
+Use `{assist}` for the player who set up a goal, `{second}` for the outgoing player in a substitution or `{fouled}` for the player who drew a foul. Studio adds the second player at the end if the template leaves them out.
+
+In live events or archive replay, choose **Banner** and enable **Scroll images on the panel** to try native scrolling with badges, portraits and icons. This experimental option is off by default. It requires a single upright 64 × 16 ACT1025, firmware 14.2.7.4 and **Auto** transfer. Use leftward motion at 12–50 px/s. Text runs are padded to whole 8-pixel cells and each image occupies 16 pixels.
+
+Studio renders the banner when the display or layout is incompatible, the cue timing changes, or playback starts partway through a message. The sample shows whether the design qualifies. Actual speed and image quality depend on the display.
+
+Choose **Use example** in an empty banner to start with a design for that event. Try `{home_badge}{gap:5}{score}{gap:5}{away_badge}` for a score between two badges, or `{portrait} {number} {player}` for a scorer.
+
+Select text to replace it, or put the cursor where you want to insert a field. Use `{player:.12}` to limit a name to 12 characters and `{home_score:02d}` for a two-digit score. Double the braces to print a field literally, as in `{{player}}`. A football gap takes 0 to 80 pixels. Both `{gap}` and `{leeg}` insert 20. Native panel graphics may add up to seven pixels to align an image with the next tile.
+
+While a field is incomplete or invalid, Studio holds the edit as a temporary draft. Preview and output keep using the last valid template. Correct the field or choose **Undo draft** before closing Studio. Football banners display up to 280 text characters and 64 parts, including graphics and gaps.
+
+Use **Insert match details** to add fields. The `{icon}` field follows the event. Choose **Insert another event’s icon** to use a specific design such as `{icon:free_kick}` anywhere. Pause or scrub the sample to check spacing locally. Live messages fit within ten seconds, so keep them short.
+
+**Extra text** adds up to 20 characters to the end of an automatic banner. In a custom banner, place `{extra}` where you want it to appear. Both live events and archive replays use this text.
+
+With **Cards then banner**, Studio skips a player’s card when the banner shows their photo. A shirt placeholder keeps the card. Clear **Skip player cards when their photo appears in the banner** to show both.
+
+For a linked goal celebration, set the duration and choose **Fit**, **Cover** or **Stretch**. An animated intro plays once and holds its last frame for any remaining time. Scored penalties use the goal design unless you give them their own.
+
+For goal celebrations and Stream Alerts, choose **Image, GIF or video…** to import a video clip. Studio uses a local FFmpeg installation to convert the clip to a GIF. **Skip a short black lead-in** looks for a visible frame in the first 0.8 seconds without changing the source file. It starts on for new goal celebrations and off for Stream Alerts. Existing saved intros keep their original start time.
+
+During playback, **Hold live scoreboard** follows the current match until you switch away. **Show highlights after the final score** adds a recap when the standard full-time alert has a fresh, matching report. A missing report leaves the usual final alert in place.
+
+Choose a playlist and duration, then click **Add scoreboard**. The live scoreboard follows the feed. In **Match archive**, select **Score** to add a fixed result instead. Both remember the last duration you chose, from one second to one hour.
+
+Choose **Add next match** to announce the earliest upcoming fixture you follow. Each time the cue starts, Studio checks the latest fixture list and allows enough time for one pass. A playlist time limit or a nested playlist's duration can cut the pass short. The banner shows **TBD** when the feed has no upcoming match.
+
+Open **Next match and kickoff countdown** in Football to preview the announcement and change the club badges, text, colors, font or scroll speed. Use `{home_name}` and `{away_name}` for full names or `{home}` and `{away}` for short names. The date and time use your computer's time zone. To style a single layer independently, enable **Use a custom announcement for this layer** in the Inspector.
+
+Turn on automatic match playback in **Schedule** to show the countdown, available lineups and scoreboard before kickoff. A playlist that includes **Next match** skips the extra automatic announcement at the loop boundary. The countdown and live scoreboard still take over at their scheduled times.
+
+Use **Scroll formations and starting lineups** for a moving team sheet. Turn it off for individual cards. In the archive, short highlights keep the scorer visible for the full incident. Choose a full replay to include assists.
+
+In **Match archive**, enable **Save followed matches at full time** to keep a record of matches you follow. Turn on **Also save during play** for an interim report that updates about once a minute and when the score or period changes. These updates use the existing live feed. At full time Studio checks that the report matches the final score. If the final report stays unavailable, refresh the match later.
+
+In a full archive replay, **Replay events** filters the sequence without changing live alerts or the saved match. Studio remembers separate filters for full replays and highlights across matches and restarts. **Use live alert visuals and playlists** adds your match alerts to a full replay. Each alert uses the score and clock at that point in the match. Hiding a goal removes its alert and card while keeping the score correct for later events.
+
+To find past matches, choose up to 93 days ending today or earlier and select **Get results**. Dates follow your local kickoff time. **All competitions** searches every listed competition while keeping the club filter. Fetching a single match by ID still uses the selected competition.
+
+If ESPN has a final score but no matching report, Studio saves the score and shows how many reports were missing. Run the search again later to fill them in. Studio skips complete reports with an unchanged score.
+
+Expand **Match details and sources** to see the stadium, city, referee, attendance and available statistics. **View saved JSON** lets you search the stored data offline. For a missing lineup or formation, choose **Lineups** and **Check ESPN for lineups**.
+
+In the archive, choose **Lineups** to show either team or both. Play formations, starters or both. The full report always includes both teams when the data is available. For scrolling banners, **Slow**, **Normal** and **Fast** set the base speed to 23, 38 and 48 pixels per second. Adjust the percentage to change the pace of the whole replay. Studio remembers these playback settings separately from live alerts.
+
+Report banners show formations, starting lineups, stoppage time and team statistics when available. They highlight fouls, yellow and red cards, corners and shots on target. Choose **Include all stats in report banners** for the complete list. **Match report spacing** sets the gap between entries. Stat cards always include every available figure.
+
+Automatic full-time reports follow the live presentation settings. Studio speeds up long reports to fit ten seconds per step and five minutes overall. If a report exceeds 128 steps, the final alert still plays and Studio counts the report as missed. You can play the full version from the archive.
+
+The default goal animation can use a spare managed slot. All other alerts use temporary playback. Studio resumes the interrupted cue using its estimated position. **Test goal** plays the intro and score on the current output.
+
+In the manual editor, enter a match, edit events and preview the scoreboard, replay or last goal locally. **Create match playlist** adds a separate playlist to the project. Save the project to keep it.
+
+## Stream Alerts and donations
+
+**Expire after** defaults to 30 seconds. Set it to zero to disable expiry or choose up to 3,600 seconds. Time spent waiting during a match counts toward this limit. Studio retries when playback is busy. A full waiting list can still drop incoming alerts.
+
+Use **Insert field**, **Insert icon** and **Insert gap** to build a message. For example, `{icon:goal}{gap:2}{name} {amount:.2f} {currency}` puts two spaces between the goal icon and the donor. Icons use the designs in Football. Only the template can insert icons or spacing commands. Viewer messages stay literal.
+
+Stream alert gaps use spaces, from 0 to 80 with a default of 20. Try `{name:>10}` to right-align a name in ten characters or `{amount:,.2f}` to show a tip with thousands separators and two decimal places. For bits and gift counts, `{amount:04d}` pads a whole number with zeros. Use a monospaced font for aligned columns.
+
+Clear **Repeat** to scroll once. **Fit duration to one scroll** returns to playback when the message clears. This is on for new rules. Still text keeps the duration you set. Studio speeds up long messages to stay within ten seconds. If the lettering is still too wide, Studio tries a smaller size for that alert. Check the preview before going live.
+
+**Panel text** uses the panel’s own timing for plain messages that fit. For icons, explicit gaps and long single passes, Studio renders a compact scrolling font. The preview loops the entire alert. Actual scroll timing depends on the panel.
+
+StreamElements community gifts default to EUR when the event omits the currency. A monetary donation without a currency stays unlabeled and does not count toward a currency leaderboard.
+
+Connect TipeeeStream or StreamElements in **Stream Alerts**. For StreamElements, select your channel from the dashboard avatar menu. Copy the Account ID and one matching token from **Your channels**.
+
+For Streamlabs, use the Socket API Token from the Streamlabs dashboard. For YouTube Live Chat, enable YouTube Data API v3 and enter an API key and a public live video URL or ID. Polling uses API quota. Studio skips the first page of chat history. Super Chats and Super Stickers count as donations. Choose **Remember me** to store connection details in the operating system credential store. A temporary Google bearer token works for one session.
+
+In a text layer, search **Insert variable** for “donation”. Try `{donation.name} gave {donation.amount} {donation.currency}`. Use `{donation.top_name}` and `{donation.top_amount}` for the highest total by name and service, or `{donation.largest_name}` and `{donation.largest_amount}` for a single gift. Select the currency in the session controls. Studio counts incoming events even with panel alerts off. Totals start fresh on launch or when you reset the session from **Actions**.
+
+## Backups and sharing
+
+Choose **Profiles → Export package…** and save a `.faypack` file.
+
+- **Share creations** exports one scene, a playlist including its nested playlists, or all scenes and playlists. Studio packs the referenced media and removes display connections, schedule rules, linked text files and the separate sprite library. File-based text uses its literal fallback. Check titles, text, variables and the original media, including metadata, before sharing. System fonts must be installed separately.
+- **Personal backup** includes the current profile, its display configuration, schedule, drawing library, media and linked text files. Finish or save any open drawing first. Workspace preferences, match archives and other profiles stay separate.
+- **Encrypt this backup with a password** protects the entire file. Enter a unique passphrase of at least 12 characters twice and store it separately. Only an encrypted personal backup can include remembered accounts. That option covers Studio’s saved streaming and counter accounts on this computer, across profiles. Treat the file as private. Studio cannot recover a lost password.
+
+Use **Profiles → Import package…** with a file you trust. Give the imported profile a new name, then open it from **Profiles** when ready. Its schedule starts disabled. Review display connections before playing or restarting with autoplay enabled. **Add to current profile** copies content into the managed profile, renames conflicts and keeps the existing display and schedule. Imported media is a separate local copy.
+
+Restoring missing saved accounts is optional. Existing sign-ins are kept. Restart Studio to use restored accounts. Expired tokens may require signing in again.
+
+Packages support up to 512 media and text files totaling 128 MiB, with up to 64 MiB per media file and 64 KiB per UTF-8 text file. The project limit is 8 MiB.
+
+## Project files
+
+Studio uses versioned JSON. A project folder can contain `project.pixelproject` and its media. Both apps accept a project file or folder as their first argument. A folder falls back to `project.json`. Direct `.json` files and earlier `.fay` files also work. Save the bundled sample as a new project. Keep linked media with the project when moving it. Saved projects can include Bluetooth identifiers.
+
+**Import Python project…** opens a copy of an earlier Studio `project.json`. Review the import summary and save to a new file. Imported schedules start disabled. Unused scenes and assets appear in an extra library playlist. Media stays linked to its original files. Some fonts, sources, alerts and provider settings require manual setup. Account secrets are excluded.
+
+If the file contains football alert choices, open **Review football alerts** to check them. **Apply event choices** updates the listed events across all profiles, including any active match. **Close** leaves them unchanged. Studio keeps its own banner designs, teams and connection settings.
+
+```sh
+cargo run --locked --release -p fay-player -- --import-python path/to/project.json imported.pixelproject
+```
+
+## Displays
+
+Use one controlling app per physical display. **Displays** lets you configure up to four tiles. Leave an address empty for a virtual tile. Select a named Bluetooth device or enter its identifier, check dimensions, rotation and brightness, then choose **Play on displays**. For one 64×16 panel, select **Remember this display** and **Play on startup** to play the active profile when Studio opens without arguments. Saved virtual profiles stay virtual. Pass `--preview` or an explicit project to skip automatic connection.
+
+Studio can play a single BK-Light without writing saved slots. Keep **Stream individual frames** off for automatic playback. Turning it on forces streaming. Stop requests a black frame. An interrupted or failed transfer may require reconnecting.
+
+Expand a connected display to see its firmware, Bluetooth packet size and write settings. Leave **Bluetooth writes** on **Automatic** for normal use. If transfers stall, stop playback and try **Confirmed writes**, then **Compatibility (20 B)**. Studio still waits for the panel to acknowledge each upload in all three modes.
+
+### How panel memory works
+
+Start with **Play on displays**. The first time you connect, saved slots stay untouched. Studio can upload a short clip to temporary memory, send a supported native program or stream changing pixels over Bluetooth. Temporary transfers can cause a pause between cues.
+
+For a repeating playlist on one panel, open **Displays → Panel memory → Manage slots…**. Choose how many slots Studio may **overwrite** on this panel, then enable automatic use. A limit of 8 protects slots 9 and 10. The permission also applies at startup. Stop playback before changing an active allocation.
+
+| What you see | How Studio plays it |
+| --- | --- |
+| A slot number | The panel plays a saved clip. Studio can pre-render a still, GIF or layered animation that fits the panel, lasts 10 ms to 10 seconds in 10 ms steps and needs no live data. |
+| Temporary | Studio supplies this cue when it comes up. It may send a temporary clip, run a native program or stream frames. Keep Studio running. |
+| Live frames | Studio keeps sending pixels for changing data such as a software clock, a layered audio meter or a clip that cannot be uploaded. Multiple panels always stream. |
+
+Studio reserves space for eligible event clips first, then fits playlist clips into the remaining slots. A slot identifies the encoded clip, so repeating one clip can reuse its slot. Extra cues can still play from Studio. Without automatic slots, or with Repeat off, a live source that needs Studio can make the whole playlist stream. A supported standalone panel clock can use the panel's own clock instead.
+
+For example, **1, 2, 3, 4, 5, 6, Temporary** with **Goal slot 10** means six stored clips and one cue supplied by Studio. **0 uploaded, 7 reused** counts the six distinct clips and the goal animation. The temporary cue takes no saved slot.
+
+Studio reuses matching clips across projects, including repeats and reordered scenes. Changes to pixels or timing can require new uploads. Studio checks the clips before writing and records each acknowledged upload locally. A failed transfer can leave a partial update. If another app changes the panel, stop playback and choose **Manage slots… → Forget cached clips** before playing again. This clears the local record without erasing the panel.
+
+When the entire loop runs from panel memory, the panel controls scene changes and the timeline is an estimate. Seeking into a cue temporarily uploads its remainder before returning to the stored sequence.
+
+The second command above validates and encodes the show offline. Set `FAY_PANEL` to the chosen Bluetooth identifier and append `--once` or `--loop` for temporary uploads. Set `FAY_COMPATIBLE` to use smaller acknowledged writes. The standalone player waits for each upload acknowledgement before timing the cue. Transfer time adds to the cycle. The last animation can keep looping on the display after the player exits.
+
+Native playback targets one 64×16 or 32×32 BK-Light panel with short clips up to ten seconds. Animated uploads must fit the 48 KiB limit and one 256-color palette. The 64×16 model has been tested on hardware. The 32×32 model still needs a device test.
+
+## Workspace
+
+- `apps/studio` owns the egui docking layout, editor, Fluent catalogs and device selection. `apps/player` runs without a window.
+- `crates/core` defines scene composition and source registration. `crates/timeline` handles playlist expansion, scheduling and transport. `crates/show` loads projects and renders playback snapshots. `crates/outputs` maps the wall to independent output workers.
+- `plugins/sources` provides image, animation, text, clock and effect sources. `plugins/football` provides the match feed, event detection, scoreboard and replay. `plugins/bk-light` owns the Bluetooth transport, packet format and native encoding.
+- `projects/north-pole` contains the 64×16 example and its media.
+
+Plugins are bundled Rust crates. Register a source descriptor, defaults and a preparation function in the host, then supply Fluent messages for its controls. An output implements `pixel_outputs::Output` and consumes rotated, brightness-adjusted RGB frames. For timed device playback, implement `ClipOutput` and acknowledge completed transfers. Keep device discovery and encoding inside the driver.
+
+The hardware sketch is temporary. Pixel art layers stay in your project.
+
+```sh
+cargo test --locked --workspace
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+```

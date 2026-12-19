@@ -1,0 +1,26 @@
+body { color-scheme: dark; font: 12px "Segoe UI", system-ui, sans-serif; color: #ddd; margin: 8px 12px; }
+.row { display: flex; gap: 5px; margin: 5px 0; }
+input, button, select {
+  font: inherit; color: inherit; background: #383838; border: 1px solid #494949;
+  border-radius: 4px; min-height: 28px; padding: 4px 8px; min-width: 0;
+}
+input, select { background: #252525; flex: 1; }
+input[type=search] { width: 100%; margin-top: 5px; }
+input[type=checkbox] { min-height: 0; vertical-align: middle; accent-color: #58e2ca; margin: 6px 3px 6px 0; }
+button { cursor: pointer; }
+button:hover:enabled { background: #505050; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 1px solid #55dfc8; }
+#save { color: #96f5e1; }
+#prev, #next { width: 28px; }
+#next::before, #prev::before {
+  content: ""; display: block; width: 6px; height: 6px; border: solid currentColor;
+  border-width: 2px 2px 0 0; transform: rotate(45deg);
+}
+#prev::before { transform: translateX(2px) rotate(225deg); }
+p { line-height: 1.4; color: #aaa; margin: 6px 0 12px; overflow-wrap: anywhere; }
+#status { color: #8ce2d1; }
+#status.error { color: #ffba97; }
+#toggle { font-weight: 600; font-size: 15px; color: #bdc9dc; }
+#toggle[data-state=On] { color: #58e2ca; }
+#toggle[data-state=Unavailable] { color: #ffb965; }

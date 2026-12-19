@@ -1,0 +1,17 @@
+[package]
+name = "pixel-sources"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.23"
+pixel-core.workspace = true
+image.workspace = true
+fontdue = "0.9.5"
+ttf-parser = { version = "0.25.1", default-features = false, features = ["std"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+epaint_default_fonts = "0.35"
+serde_json.workspace = true
+anyhow = "1"

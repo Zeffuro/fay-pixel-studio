@@ -1,0 +1,25 @@
+{
+  "name": "fay-pixel-studio-stream-deck",
+  "version": "0.5.0",
+  "private": true,
+  "license": "MIT",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "validate": "streamdeck validate dist/com.zeffuro.fay-pixel-studio.sdPlugin",
+    "package": "npm test && npm run validate && streamdeck pack dist/com.zeffuro.fay-pixel-studio.sdPlugin --output dist --force"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "3.0.8"
+  },
+  "devDependencies": {
+    "@elgato/cli": "1.10.7",
+    "@resvg/resvg-js": "2.6.2",
+    "esbuild": "0.28.2",
+    "ws": "8.23.3"
+  }
+}

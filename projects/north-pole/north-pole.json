@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "panels": [
+    {
+      "id": "one",
+      "name": "Action 64×16",
+      "slot": 0,
+      "width": 64,
+      "height": 16,
+      "rotation": 0,
+      "address": "",
+      "brightness": 50
+    }
+  ],
+  "scenes": {
+    "scene-1": {
+      "name": "Winter Village",
+      "layers": [
+        {
+          "kind": "media",
+          "settings": {
+            "path": "01 Winter Village.gif",
+            "fit": "fit",
+            "repeat": true
+          }
+        }
+      ]
+    },
+    "scene-2": {
+      "name": "Midnight Sleigh",
+      "layers": [
+        {
+          "kind": "media",
+          "settings": {
+            "path": "02 Midnight Sleigh.gif",
+            "fit": "fit",
+            "repeat": true
+          }
+        }
+      ]
+    },
+    "scene-3": {
+      "name": "Ho Ho Ho",
+      "layers": [
+        {
+          "kind": "media",
+          "settings": {
+            "path": "03 Ho Ho Ho.gif",
+            "fit": "fit",
+            "repeat": true
+          }
+        }
+      ]
+    },
+    "scene-4": {
+      "name": "Skate Break",
+      "layers": [
+        {
+          "kind": "media",
+          "settings": {
+            "path": "04 Skate Break.gif",
+            "fit": "fit",
+            "repeat": true
+          }
+        }
+      ]
+    },
+    "scene-5": {
+      "name": "Surprise Gifts",
+      "layers": [
+        {
+          "kind": "media",
+          "settings": {
+            "path": "05 Surprise Gifts.gif",
+            "fit": "fit",
+            "repeat": true
+          }
+        }
+      ]
+    },
+    "scene-6": {
+      "name": "Merry Xmas",
+      "layers": [
+        {
+          "kind": "media",
+          "settings": {
+            "path": "06 Merry Xmas.gif",
+            "fit": "fit",
+            "repeat": true
+          }
+        }
+      ]
+    }
+  },
+  "playlists": {
+    "North Pole": {
+      "items": [
+        {
+          "target": {
+            "Scene": "scene-1"
+          },
+          "duration_ms": 8000
+        },
+        {
+          "target": {
+            "Scene": "scene-2"
+          },
+          "duration_ms": 8000
+        },
+        {
+          "target": {
+            "Scene": "scene-3"
+          },
+          "duration_ms": 8000
+        },
+        {
+          "target": {
+            "Scene": "scene-4"
+          },
+          "duration_ms": 8000
+        },
+        {
+          "target": {
+            "Scene": "scene-5"
+          },
+          "duration_ms": 8000
+        },
+        {
+          "target": {
+            "Scene": "scene-6"
+          },
+          "duration_ms": 8000
+        }
+      ],
+      "looped": true
+    }
+  },
+  "selected": "North Pole"
+}

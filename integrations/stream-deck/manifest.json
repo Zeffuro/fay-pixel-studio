@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.zeffuro.fay-pixel-studio",
+  "Name": "Fay Pixel Studio",
+  "Author": "Zeffuro",
+  "Version": "0.5.0.0",
+  "Description": "Switch LED scenes, play playlists and trigger alerts in Fay Pixel Studio on this computer.",
+  "Icon": "images/plugin",
+  "Category": "Fay Pixel Studio",
+  "CategoryIcon": "images/category",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 3,
+  "Nodejs": { "Version": "24" },
+  "Software": { "MinimumVersion": "7.1" },
+  "OS": [
+    { "Platform": "windows", "MinimumVersion": "10" },
+    { "Platform": "mac", "MinimumVersion": "13" }
+  ],
+  "Actions": [{
+    "UUID": "com.zeffuro.fay-pixel-studio.button",
+    "Name": "Studio Button",
+    "VisibleInActionsList": false,
+    "Tooltip": "Run a saved local action in Fay Pixel Studio.",
+    "Icon": "images/button",
+    "Controllers": ["Keypad"],
+    "PropertyInspectorPath": "ui/index.html",
+    "SupportedInMultiActions": false,
+    "States": [{ "Image": "images/key", "TitleAlignment": "bottom", "FontSize": 10 }]
+  }]
+}
