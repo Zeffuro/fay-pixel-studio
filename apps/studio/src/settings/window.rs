@@ -110,20 +110,24 @@ impl Editor {
         let reset_scroll = self.settings.search(ui, &self.lang, focus);
         let results = self.settings.results(&self.lang);
         let searching = !self.settings.query.trim().is_empty();
-        if !searching
-            && self.settings.category == super::Category::General
-            && self.profiles.managed
-            && ui
-                .add_enabled(
-                    self.can_run_setup(),
-                    egui::Button::new(self.lang.t("setup-open")),
-                )
-                .on_disabled_hover_text(self.lang.t("settings-in-use"))
+        if !searching && self.settings.category == super::Category::General {
+            let blocked = self.setup_blocker();
+            let label = if self.player.status().playing && blocked.is_none() {
+                "setup-stop"
+            } else {
+                "setup-open"
+            };
+            if ui
+                .add_enabled(blocked.is_none(), egui::Button::new(self.lang.t(label)))
                 .clicked()
-        {
-            self.settings.dismiss();
-            self.start_setup(false);
-            return;
+            {
+                self.settings.dismiss();
+                self.start_setup(false);
+                return;
+            }
+            if let Some(reason) = blocked {
+                ui.weak(self.lang.t(reason));
+            }
         }
         if searching {
             let mut args = FluentArgs::new();

@@ -1,5 +1,6 @@
 use super::{Editor, Held, Request, Ui};
-use crate::{Project, inspector::arrow};
+use crate::{Project, audio, inspector::arrow, theme, toolbar::Icon};
+use eframe::egui;
 
 impl Held {
     fn adjacent(&self, doc: &Project, playing: Option<&str>, forward: bool) -> Option<String> {
@@ -45,7 +46,59 @@ impl Editor {
         self.message.is_empty()
     }
 
-    pub(super) fn scene_arrows(&mut self, ui: &mut Ui) {
+    pub fn scene_actions(&mut self, ui: &mut Ui) {
+        self.scene_arrows(ui);
+        let Some(id) = self.scene_id() else { return };
+        let scene = &self.doc.scenes[id];
+        let eq = audio::uses_eq(scene);
+        let same = self.held.scene_id() == Some(id);
+        let changed = same
+            && self
+                .held
+                .current()
+                .is_some_and(|s| !s.request.scene.same_content(scene));
+        let automatic = self
+            .held
+            .current()
+            .is_some_and(|s| s.auto && !matches!(s.draft, Some((_, None))));
+        let key = if changed {
+            "scene-update"
+        } else {
+            self.scene_target()
+        };
+        if same && (!changed || automatic) {
+            if changed {
+                ui.add_sized([32., 26.], egui::Spinner::new().size(16.))
+                    .on_hover_text(self.lang.t("live-edits-pending"));
+            } else {
+                let (rect, status) =
+                    ui.allocate_exact_size(egui::vec2(32., 26.), egui::Sense::hover());
+                ui.painter()
+                    .circle_filled(rect.center(), 5., theme::accent(ui));
+                status.on_hover_text(format!(
+                    "{}\n{}",
+                    self.lang.t("live"),
+                    self.lang.t("scene-switch-hint")
+                ));
+            }
+        } else if Icon::Display
+            .compact(ui, self.lang.t(key), !self.busy() && !self.snapshot.paused)
+            .on_hover_text(self.lang.t("scene-show-hint"))
+            .on_disabled_hover_text(self.lang.t("quick-busy"))
+            .clicked()
+        {
+            self.show_selected();
+        }
+        if eq
+            && Icon::Settings
+                .compact(ui, self.lang.t("audio-input"), true)
+                .clicked()
+        {
+            self.audio.show();
+        }
+    }
+
+    fn scene_arrows(&mut self, ui: &mut Ui) {
         ui.add_enabled_ui(!self.busy() && !self.snapshot.paused, |ui| {
             for (forward, direction, key) in [
                 (false, -1., "deck-previous-scene"),

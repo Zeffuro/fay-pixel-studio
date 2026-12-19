@@ -581,53 +581,6 @@ impl Editor {
         }
     }
 
-    pub fn scene_actions(&mut self, ui: &mut Ui) {
-        let Some(id) = self.scene_id() else { return };
-        let Some(scene) = self.doc.scenes.get(id) else {
-            return;
-        };
-        let eq = audio::uses_eq(scene);
-        let same = self.held.scene_id() == Some(id);
-        let changed = same
-            && self
-                .held
-                .current()
-                .is_some_and(|s| !s.request.scene.same_content(scene));
-        let automatic = self
-            .held
-            .current()
-            .is_some_and(|s| s.auto && !matches!(s.draft, Some((_, None))));
-        let key = if changed {
-            "scene-update"
-        } else {
-            self.scene_target()
-        };
-        let mut clicked = false;
-        ui.horizontal_wrapped(|ui| {
-            self.scene_arrows(ui);
-            if same && changed && automatic {
-                ui.weak(self.lang.t("live-edits-pending"));
-            } else if same && !changed {
-                ui.colored_label(theme::accent(ui), self.lang.t("scene-switch-hint"));
-            } else {
-                clicked = crate::toolbar::Icon::Display
-                    .primary(ui, self.lang.t(key), !self.busy() && !self.snapshot.paused)
-                    .on_hover_text(self.lang.t("scene-show-hint"))
-                    .on_disabled_hover_text(self.lang.t("quick-busy"))
-                    .clicked();
-            }
-            if eq && ui.button(self.lang.t("audio-input")).clicked() {
-                self.audio.show();
-            }
-        });
-        if same {
-            self.held.live_edits(ui, &self.lang);
-        }
-        if clicked {
-            self.show_selected();
-        }
-    }
-
     pub fn playlist_actions(&mut self, ui: &mut Ui) {
         if self.doc.playlist().items.is_empty() || self.busy() {
             return;

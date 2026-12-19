@@ -9,9 +9,10 @@ mod accounts;
 mod autosave;
 mod encrypted;
 mod package;
+mod removal;
 mod transfer;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct Catalog {
     active: usize,
     names: Vec<String>,
@@ -36,6 +37,7 @@ enum Action {
     New,
     Copy,
     Rename,
+    Remove(usize),
 }
 
 #[derive(Default)]
@@ -167,7 +169,7 @@ impl Profiles {
     fn read_project(&self, id: usize, startup: &startup::Startup) -> Result<Project> {
         ensure!(id < self.catalog.names.len(), "Unknown profile");
         let path = self.path(self.catalog.ids[id])?;
-        if id == 0 && !path.try_exists()? {
+        if self.catalog.ids[id] == 0 && !path.try_exists()? {
             if self.catalog.blank_default {
                 return Ok(Project::default());
             }
@@ -199,7 +201,7 @@ impl Profiles {
         let path = loop {
             id = id.checked_add(1).context("No profile ID available")?;
             let path = self.path(id)?;
-            if !path.try_exists()? {
+            if !removal::reserved(&path)? {
                 break path;
             }
         };
@@ -261,17 +263,33 @@ impl Editor {
                 return;
             }
             ui.weak(self.lang.t("profiles"));
+            let can_remove = p.managed && p.owns_lock();
             egui::ScrollArea::vertical()
                 .max_height(240.)
                 .show(ui, |ui| {
                     for (id, name) in p.catalog.names.iter().enumerate() {
                         let selected = p.managed && p.catalog.active == id;
-                        if ui.selectable_label(selected, name).clicked() {
-                            if !selected {
-                                self.pending = Some(Pending::Profile(id));
+                        ui.horizontal(|ui| {
+                            let enabled = can_remove && !selected;
+                            let hint = if enabled {
+                                "profile-remove"
+                            } else {
+                                "profile-remove-switch"
+                            };
+                            if crate::toolbar::Icon::Delete
+                                .compact(ui, self.lang.t(hint), enabled)
+                                .clicked()
+                            {
+                                p.dialog = Some(Action::Remove(p.catalog.ids[id]));
+                                ui.close();
                             }
-                            ui.close();
-                        }
+                            if ui.selectable_label(selected, name).clicked() {
+                                if !selected {
+                                    self.pending = Some(Pending::Profile(id));
+                                }
+                                ui.close();
+                            }
+                        });
                     }
                 });
             ui.separator();
@@ -320,13 +338,15 @@ impl Editor {
         }
         let p = &mut self.profiles;
         let Some(action) = p.dialog else { return };
+        let heading = match action {
+            Action::New => "profile-new",
+            Action::Copy => "profile-copy",
+            Action::Rename => "profile-rename",
+            Action::Remove(id) => return self.remove_profile_dialog(ui, id),
+        };
         let mut accept = false;
         let modal = egui::Modal::new("profile-name".into()).show(ui.ctx(), |ui| {
-            ui.heading(self.lang.t(match action {
-                Action::New => "profile-new",
-                Action::Copy => "profile-copy",
-                Action::Rename => "profile-rename",
-            }));
+            ui.heading(self.lang.t(heading));
             if action == Action::New {
                 ui.horizontal(|ui| {
                     ui.weak(self.lang.t("profile-template"));

@@ -8,7 +8,7 @@ pub fn mini_size((w, h): (u32, u32), limit: egui::Vec2) -> egui::Vec2 {
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default = "Spacing::classic")]
 pub struct Spacing {
     pub enabled: bool,
     pub gap: u8,
@@ -20,6 +20,12 @@ pub struct Spacing {
 
 impl Default for Spacing {
     fn default() -> Self {
+        Self::bk_light()
+    }
+}
+
+impl Spacing {
+    pub(crate) fn classic() -> Self {
         Self {
             enabled: true,
             gap: 52,
@@ -83,11 +89,11 @@ impl Spacing {
     pub fn bk_light() -> Self {
         Self {
             enabled: true,
-            gap: 62,
+            gap: 50,
             light: 180,
             dark_off: true,
             vivid: true,
-            bloom: 38,
+            bloom: 50,
         }
     }
 
@@ -214,6 +220,16 @@ impl Leds {
             painter.add(highlights);
         }
     }
+}
+
+#[test]
+fn new_previews_use_the_panel_preset_without_overwriting_saved_values() {
+    let style = Spacing::default();
+    assert!(style.enabled && style.dark_off && style.vivid);
+    assert_eq!((style.gap, style.light, style.bloom), (50, 180, 50));
+    let saved: Spacing = ron::from_str("(enabled:false,gap:62,light:120,bloom:38)").unwrap();
+    assert!(!saved.enabled && !saved.dark_off && !saved.vivid);
+    assert_eq!((saved.gap, saved.light, saved.bloom), (62, 120, 38));
 }
 
 #[test]

@@ -116,7 +116,7 @@ impl Editor {
             }
         }
         self.live_match.allow_alerts(self.alert_sources().football);
-        if self.closing || self.scheduler.inhibited {
+        if self.closing || self.scheduler.inhibited || self.devices.setup_open() {
             return;
         }
         if self.scheduler.armed && !self.doc.schedule.enabled {

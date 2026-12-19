@@ -93,6 +93,7 @@ impl Dialog {
                 }
             } else {
                 self.accounts = false;
+                ui.weak(t("pack-encrypt-hint"));
             }
             return true;
         }
@@ -156,7 +157,7 @@ impl Dialog {
             return editor.profiles.managed && editor.pixels.is_none() && !editor.video.busy();
         }
         ui.label(t("pack-name"));
-        ui.text_edit_singleline(&mut self.name);
+        ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(f32::INFINITY));
         let name = self.name.trim();
         !name.is_empty()
             && !editor
@@ -366,23 +367,25 @@ impl Editor {
         let t = |k| self.lang.t(k);
         let response = egui::Modal::new("profile-transfer".into()).show(ui.ctx(), |ui| {
             ui.set_width((ui.ctx().content_rect().width() - 60.).clamp(240., 475.));
+            ui.spacing_mut().item_spacing.y = 7.;
+            ui.spacing_mut().button_padding = egui::vec2(10., 5.);
             ui.heading(t(if importing {
                 "pack-import"
             } else {
                 "pack-export"
             }));
+            ui.separator();
             if dialog.job.is_some() || dialog.restore.is_some() {
                 ui.spinner();
                 ui.ctx()
                     .request_repaint_after(std::time::Duration::from_millis(100));
                 return;
             }
-            let body = (ui.ctx().content_rect().height() - 190.).clamp(120., 345.);
-            ui.set_height(body + 85.);
+            let body = (ui.ctx().content_rect().height() - 160.).clamp(96., 460.);
             let mut valid = false;
             egui::ScrollArea::vertical()
                 .max_height(body)
-                .auto_shrink([false, false])
+                .auto_shrink([false, true])
                 .show(ui, |ui| {
                     valid = if importing {
                         dialog.importing(ui, self)

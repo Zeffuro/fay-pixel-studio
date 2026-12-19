@@ -18,7 +18,9 @@ cargo run --locked --release -p fay-player -- projects/north-pole/north-pole.jso
 3. Pick the plugin tabs you want beside Canvas. Open a hidden tab again from **Plugins**. Choose teams in Football and connect accounts in Stream Alerts.
 4. Choose the output monitor position, LED appearance and editing preferences. **Finish setup** saves your choices. **Save and play on display** starts an eligible playlist when offered. [Panel memory](#how-panel-memory-works) stays opt-in.
 
-To revisit setup, stop playback, close any open drawing and choose **Settings → General → Run setup again** in a managed profile. Right-click the output monitor during playback to move it between the top and bottom bars or toggle LED gaps.
+To revisit setup, close any open drawing and choose **Settings → General → Run setup again** in a managed profile. During playback, choose **Stop playback and run setup**. Scheduling pauses during setup and resumes from the current minute when you leave the wizard.
+
+Right-click the output monitor during playback to move it between the top and bottom bars or toggle LED gaps.
 
 Choose a language in **Settings → General** or follow the system language. Studio, its source controls and the football plugin support English, Dutch, German, Spanish, French, Italian, Polish, Brazilian Portuguese, Russian, Japanese, Korean, Simplified Chinese and Traditional Chinese. New clock and date layers follow the interface language. You can override it per layer. For text beyond the bundled character set, choose an installed font that covers your script.
 
@@ -64,7 +66,9 @@ In **Quick text**, **Panel text** sends fixed 8 × 16 character masks for the pa
 
 Tiny5 uses the [SIL Open Font License](../plugins/sources/fonts/OFL-Tiny5.txt). Python imports keep Tiny5 and use Hack for other fonts.
 
-**Add to playlist** links a scene to a timed cue. **North Pole** loops six Christmas cues in 48 seconds. Choose **Rehearse playlist** or right-click a cue and choose **Rehearse cue** to watch it locally while the display keeps playing. The timeline shows the running version until you choose **Play updated playlist**.
+Select a scene and open **Add to playlist**. The button shows the current playlist. Choose a destination from the menu to add the scene as a timed cue.
+
+**North Pole** loops six Christmas cues in 48 seconds. Choose **Rehearse playlist** or right-click a cue and choose **Rehearse cue** to watch it locally while the display keeps playing. The timeline shows the running version until you choose **Play updated playlist**.
 
 To delete a playlist, click the bin beside its name. Review the affected cues and schedule rows before confirming. Your scenes stay in the library. Deleting the last playlist creates an empty one.
 
@@ -75,6 +79,8 @@ Open **Settings** with Ctrl+, to search in English or Dutch. In **Preview**, you
 Turn on **Darker off pixels** to keep black and near-black LEDs dim as you raise the preview light. **Sync redraws to monitor** requests continuous redraws during focused playback and can increase GPU use.
 
 Studio autosaves edits and reopens the last profile you used. Under **Profiles → New profile**, start blank or use the six-cue **North Pole** template. **Project → Save project only…** exports the project file and keeps the profile active.
+
+To remove a profile, switch to another profile first. Open **Profiles**, click the bin beside the old profile and confirm. Studio keeps at least one profile. Removal takes the profile out of the list and leaves its project file and media on disk for recovery.
 
 On supported desktops, closing the window keeps the app running. Open Studio again to restore it. **Project → Quit** exits. Change this in **Settings → General**. **Settings → Displays** can leave a confirmed slot loop playing after quit. Live alerts and audio require Studio to stay running.
 
@@ -110,7 +116,7 @@ On Windows, Studio uses Direct3D 12 by default. Set `FAY_OPENGL=1` before launch
 
 Use **Plugins → Test panel effects** to preview a mode or try it during playback. Clock faces 1–8 use local time.
 
-In **Settings → Preview**, choose **BK-Light 64 × 16** for 62% gaps, 180% preview light and 38% bloom. **Vivid LEDs** keeps the glow tight and saturated. **Darker off pixels** helps separate adjacent dots. Set **Bloom** to 0% for clean dots. These options only affect Studio’s preview. Adjust hardware brightness under **Displays**.
+New installations start with 50% gaps, 180% preview light and 50% bloom. To apply these defaults to an existing installation, choose **BK-Light 64 × 16** in **Settings → Preview**. **Vivid LEDs** keeps the glow tight and saturated. **Darker off pixels** helps separate adjacent dots. Set **Bloom** to 0% for clean dots. These options only affect Studio’s preview. Adjust hardware brightness under **Displays**.
 
 Choose **Add layer** for a panel clock, rhythm bars, rhythm frame, scoreboard or stopwatch. **Use panel firmware** applies to a single full-size layer on an upright 64×16 display. Turn it off for Studio rendering. The preview approximates firmware timing, brightness and colors. On this model, scores use fixed panel text and Studio draws the stopwatch.
 

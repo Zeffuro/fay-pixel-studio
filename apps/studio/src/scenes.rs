@@ -6,6 +6,7 @@ use pixel_timeline::{Cue, Target};
 
 mod deletion;
 mod reorder;
+mod toolbar;
 
 pub fn scene_row(
     ui: &mut Ui,
@@ -183,7 +184,17 @@ impl Editor {
 
     pub fn scene_creation(&mut self, ui: &mut Ui, library: bool) {
         ui.horizontal_wrapped(|ui| {
-            if Icon::New.button(ui, self.lang.t("add-scene")).clicked() {
+            if library {
+                ui.spacing_mut().item_spacing.x = 3.;
+            }
+            let action = |ui: &mut Ui, icon: Icon, label| {
+                if library {
+                    icon.compact(ui, label, true)
+                } else {
+                    icon.button(ui, label)
+                }
+            };
+            if action(ui, Icon::New, self.lang.t("add-scene")).clicked() {
                 let name = format!("{} {}", self.lang.t("add-scene"), self.doc.scenes.len() + 1);
                 let scene = Scene {
                     name,
@@ -197,8 +208,7 @@ impl Editor {
                     self.select(self.doc.playlist().items.len() - 1);
                 }
             }
-            if Icon::Media
-                .button(ui, self.lang.t("import"))
+            if action(ui, Icon::Media, self.lang.t("import"))
                 .on_hover_text(self.lang.t("video-hint"))
                 .clicked()
                 && let Some(paths) = self.media_dialog().pick_files()
@@ -209,6 +219,17 @@ impl Editor {
                     crate::video::Target::Playlist(self.doc.selected.clone())
                 };
                 self.import_media(paths, target);
+            }
+            if library && self.scene_id().is_some() {
+                self.scene_actions(ui);
+                if Icon::Delete
+                    .compact(ui, self.lang.t("scene-delete"), !self.connecting())
+                    .on_disabled_hover_text(self.lang.t("connecting"))
+                    .clicked()
+                    && let Some(id) = self.scene_id().map(str::to_owned)
+                {
+                    self.request_scene_deletion(&id);
+                }
             }
         });
     }
@@ -272,19 +293,17 @@ impl Editor {
     pub fn scenes_ui(&mut self, ui: &mut Ui) {
         self.scene_creation(ui, true);
         if let Some(id) = self.scene_id().map(str::to_owned) {
-            self.scene_actions(ui);
-            ui.horizontal_wrapped(|ui| {
-                let mut target = None;
-                Icon::AddToList.menu(ui, self.lang.t("scene-add-to-playlist"), |ui| {
-                    target = self.playlist_targets(ui)
-                });
-                if let Some(name) = target {
-                    self.append_to(&id, name);
-                }
-                if self.delete_scene_button(ui) {
-                    self.request_scene_deletion(&id);
-                }
-            });
+            let live = (self.held.scene_id() == Some(&id)).then_some(&mut self.held);
+            let menu = toolbar::playlist_row(ui, &self.lang, live, &self.doc.selected);
+            if let Some(name) = egui::Popup::menu(&menu)
+                .show(|ui| {
+                    ui.strong(&self.doc.scenes[&id].name);
+                    self.playlist_targets(ui)
+                })
+                .and_then(|result| result.inner)
+            {
+                self.append_to(&id, name);
+            }
         }
         ui.separator();
         if self.doc.scenes.is_empty() {

@@ -347,17 +347,35 @@ fn configured(
 
 impl Editor {
     pub fn can_run_setup(&self) -> bool {
-        self.profiles.managed
-            && self.profiles.owns_lock()
-            && !self.busy()
-            && !self.snapshot.playing
-            && !self.video.busy()
-            && self.pixels.is_none()
-            && self.pending.is_none()
-            && self.devices.setup.is_none()
+        !self.snapshot.playing && self.setup_blocker().is_none()
+    }
+
+    pub(crate) fn setup_blocker(&self) -> Option<&'static str> {
+        if !self.profiles.managed || !self.profiles.owns_lock() {
+            Some("setup-profile-required")
+        } else if self.video.busy() {
+            Some("video-busy")
+        } else if self.pixels.is_some()
+            || self.pending.is_some()
+            || self.profiles.editing()
+            || self.dialog.is_some()
+            || self.quick_text.open
+            || self.media_prompt.is_some()
+        {
+            Some("setup-finish-edits")
+        } else if self.busy() || self.closing {
+            Some("settings-in-use")
+        } else {
+            None
+        }
     }
 
     pub fn start_setup(&mut self, first: bool) {
+        if !first {
+            self.scheduler.stop_waiting();
+            self.stream.cancel_pending_output();
+            self.player.stop();
+        }
         let defaults = &self.settings.defaults;
         let panel = match self.doc.panels.as_slice() {
             [panel] if matches!((panel.width, panel.height), (64, 16) | (32, 32)) => {
@@ -381,6 +399,18 @@ impl Editor {
     }
 
     pub fn setup_window(&mut self, ui: &mut Ui, prefs: &mut Preferences) -> bool {
+        if self.devices.setup.is_some() && self.player.status().playing {
+            egui::Modal::new("setup-stopping".into()).show(ui.ctx(), |ui| {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(self.lang.t("setup-stop"));
+                    if ui.button(self.lang.t("cancel")).clicked() {
+                        self.devices.setup = None;
+                    }
+                });
+            });
+            return true;
+        }
         let Some(mut wizard) = self.devices.setup.take() else {
             return false;
         };
@@ -445,8 +475,12 @@ impl Editor {
             prefs.localize(&self.lang);
             self.settings.defaults.theme = wizard.theme.clone();
             wizard.choices.apply(self, prefs);
-            if wizard.choices.preset && wizard.offer_preset(self) {
-                self.preview.leds.spacing = crate::preview::led::Spacing::bk_light();
+            if wizard.offer_preset(self) && (wizard.choices.preset || prefs.setup_pending) {
+                self.preview.leds.spacing = if wizard.choices.preset {
+                    crate::preview::led::Spacing::bk_light()
+                } else {
+                    crate::preview::led::Spacing::classic()
+                };
                 prefs.spacing = self.preview.leds.spacing;
             }
             if wizard.bluetooth {
