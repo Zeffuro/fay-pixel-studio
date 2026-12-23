@@ -28,6 +28,8 @@ pub(super) struct Choices {
     bounds: bool,
     pending: bool,
     tray: bool,
+    #[cfg(windows)]
+    pub(super) sign_in: crate::signin::Options,
 }
 
 impl Choices {
@@ -46,6 +48,8 @@ impl Choices {
             bounds: editor.preview.bounds,
             pending: options.show_pending,
             tray: options.close_to_tray,
+            #[cfg(windows)]
+            sign_in: crate::signin::Options::load(),
         }
     }
 
@@ -117,6 +121,12 @@ impl Choices {
 
     pub fn options(&mut self, ui: &mut Ui, editor: &Editor, lang: &I18n, preset: bool) {
         let t = |key| lang.t(key);
+        #[cfg(windows)]
+        {
+            self.sign_in
+                .controls(ui, lang, editor.settings.tray_available);
+            ui.separator();
+        }
         ui.strong(t("preview"));
         if preset {
             ui.checkbox(

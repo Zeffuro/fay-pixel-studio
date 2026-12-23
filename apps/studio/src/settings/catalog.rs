@@ -45,6 +45,8 @@ impl Category {
             Self::General => &[
                 Locale,
                 Scale,
+                #[cfg(windows)]
+                SignIn,
                 Tray,
                 Duration,
                 TextDefaults,
@@ -96,6 +98,8 @@ pub(super) enum Setting {
     Styles,
     Locale,
     Scale,
+    #[cfg(windows)]
+    SignIn,
     Tray,
     Preset,
     Color(Role),
@@ -153,6 +157,12 @@ impl Setting {
                 "settings-scale",
                 "settings-scale-hint",
                 "zoom scale schaal ui font lettertype",
+            ),
+            #[cfg(windows)]
+            Self::SignIn => (
+                "settings-signin",
+                "settings-signin-hint",
+                "windows startup autostart login sign in boot tray minimize",
             ),
             Self::Tray => (
                 "settings-tray",
@@ -314,6 +324,13 @@ impl Setting {
             text.push_str(&theme::preset_names(lang));
         }
         for language in lang.search_languages() {
+            #[cfg(windows)]
+            if self == Self::SignIn {
+                for key in ["settings-signin-tray", "settings-signin-tray-hint"] {
+                    text.push(' ');
+                    text.push_str(&lang.format_in(language, key, None));
+                }
+            }
             if self == Self::MediaDrop {
                 for mode in DropMode::ALL {
                     text.push(' ');

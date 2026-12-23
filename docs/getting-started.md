@@ -24,6 +24,12 @@ Right-click the output monitor during playback to move it between the top and bo
 
 Choose a language in **Settings → General** or follow the system language. Studio, its source controls and the football plugin support English, Dutch, German, Spanish, French, Italian, Polish, Brazilian Portuguese, Russian, Japanese, Korean, Simplified Chinese and Traditional Chinese. New clock and date layers follow the interface language. You can override it per layer. For text beyond the bundled character set, choose an installed font that covers your script.
 
+### Start with Windows
+
+In setup or **Settings → General**, turn on **Start with Windows** to open Studio when you sign in. It's off by default. Choose **Start minimized to the system tray** to keep the window hidden at sign-in. Open Studio again to show it. **Close to system tray** controls what happens when you close the window.
+
+Automatic playback still follows **Displays → Play on startup** and your schedule. If Studio doesn't launch, check **Startup apps** in Windows Settings. Turn off **Start with Windows** before removing the portable folder. If you move Studio, enable it again from the new location.
+
 ## Updating Studio
 
 If you're using v0.1.0, close Studio and extract the full [new release](https://github.com/Zeffuro/fay-pixel-studio/releases) into a new writable folder once. Launch Studio from there. Keep the old folder if you have linked media in it.
@@ -250,7 +256,7 @@ cargo run --locked --release -p fay-player -- --import-python path/to/project.js
 
 ## Displays
 
-Use one controlling app per physical display. **Displays** lets you configure up to four tiles. Leave an address empty for a virtual tile. Select a named Bluetooth device or enter its identifier, check dimensions, rotation and brightness, then choose **Play on displays**. For one 64×16 panel, select **Remember this display** and **Play on startup** to play the active profile when Studio opens without arguments. Saved virtual profiles stay virtual. Pass `--preview` or an explicit project to skip automatic connection.
+Use one controlling app per physical display. **Displays** lets you configure up to four tiles. Leave an address empty for a virtual tile. Select a named Bluetooth device or enter its identifier, check dimensions, rotation and brightness, then choose **Play on displays**. For one 64×16 panel, select **Remember this display** and **Play on startup** to play the active profile when Studio opens normally or at Windows sign-in. Saved virtual profiles stay virtual. Pass `--preview` or an explicit project to skip automatic connection.
 
 Studio can play a single BK-Light without writing saved slots. Keep **Stream individual frames** off for automatic playback. Turning it on forces streaming. Stop requests a black frame. An interrupted or failed transfer may require reconnecting.
 

@@ -11,6 +11,10 @@ impl Settings {
     }
 
     pub fn show(&mut self) {
+        #[cfg(windows)]
+        {
+            self.sign_in = crate::signin::Options::load();
+        }
         self.open = true;
         self.focus_search = true;
     }

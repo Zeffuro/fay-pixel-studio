@@ -5,6 +5,9 @@ use pixel_show::{Project, atomic_write};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+mod launch;
+pub(crate) use launch::Launch;
+
 #[derive(Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Startup {

@@ -97,6 +97,8 @@ pub struct Settings {
     style_picker: styles::Picker,
     open: bool,
     pub tray_available: bool,
+    #[cfg(windows)]
+    sign_in: crate::signin::Options,
     pub defaults: EditorDefaults,
     category: Category,
     query: String,
@@ -208,6 +210,13 @@ impl Editor {
     }
 
     fn setting_row(&mut self, ui: &mut Ui, prefs: &mut Preferences, setting: Setting) {
+        #[cfg(windows)]
+        if setting == Setting::SignIn {
+            self.settings
+                .sign_in
+                .settings(ui, &self.lang, self.settings.tray_available);
+            return;
+        }
         if setting == Setting::Updates {
             self.updates_ui(ui);
             return;
@@ -390,6 +399,8 @@ impl Editor {
                     .range(100..=3_600_000)
                     .suffix(" ms"),
             ),
+            #[cfg(windows)]
+            Setting::SignIn => unreachable!(),
             Setting::Tray => toggle(ui, &mut defaults.close_to_tray),
             Setting::MediaDrop => defaults.media_drop.picker(ui, &self.lang),
             Setting::MediaStorage => defaults.media_storage.picker(ui, &self.lang),
@@ -521,6 +532,18 @@ mod tests {
             [Setting::DrawingLeds, Setting::ThumbnailLeds]
         );
         assert_eq!(search("autoplay", Language::English), [Setting::Autoplay]);
+        #[cfg(windows)]
+        {
+            assert_eq!(
+                search("systeemvak", Language::English),
+                [Setting::SignIn, Setting::Tray]
+            );
+            assert_eq!(
+                search("windows startup", Language::Dutch),
+                [Setting::SignIn]
+            );
+        }
+        #[cfg(not(windows))]
         assert_eq!(search("systeemvak", Language::English), [Setting::Tray]);
         assert_eq!(search("stream deck", Language::Dutch), [Setting::Deck]);
         assert_eq!(

@@ -57,6 +57,7 @@ tray-icon = {version = "0.27", default-features = false}
 ksni = {version="0.3.6", features=["blocking","async-io"],default-features=false}
 
 [target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
 pixel-drop-position = { path = "../../crates/drop-position" }
 eframe = { version = "0.35", default-features = false, features = ["wgpu_no_default_features"] }
 wgpu = { version = "29", default-features = false, features = ["dx12", "wgsl", "std"] }

@@ -23,6 +23,8 @@ mod quick_text;
 mod scenes;
 mod schedule;
 mod settings;
+#[cfg(windows)]
+mod signin;
 mod social;
 mod startup;
 mod stream;
@@ -42,14 +44,19 @@ use pixel_show::{
     Project,
     playback::{Playback, Snapshot},
 };
+use startup::Launch;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use workspace::{Preferences, Tab};
 
 const INK: Color32 = Color32::from_rgb(13, 17, 24);
 
 fn main() -> eframe::Result {
-    let profiles = profiles::Profiles::load(std::env::args_os().len() == 1);
+    let launch = Launch::parse(std::env::args_os().nth(1));
+    let profiles = profiles::Profiles::load(launch == Launch::Normal);
     if matches!(profiles, Ok(None)) {
+        return Ok(());
+    }
+    if launch.at_sign_in() && matches!(&profiles, Ok(Some(p)) if !p.owns_lock()) {
         return Ok(());
     }
     let icon = artwork::icon();
@@ -61,6 +68,7 @@ fn main() -> eframe::Result {
             eframe::Renderer::Wgpu
         },
         viewport: egui::ViewportBuilder::default()
+            .with_active(launch != Launch::SignInTray)
             .with_icon(icon.clone())
             .with_inner_size(placement::INITIAL_SIZE)
             .with_min_inner_size(placement::MIN_SIZE),
@@ -71,7 +79,7 @@ fn main() -> eframe::Result {
         "Fay Pixel Studio",
         opts,
         Box::new(move |cc| {
-            let mut studio = Studio::new(cc, icon, profiles)?;
+            let mut studio = Studio::new(cc, icon, profiles, launch)?;
             studio.editor.updates.restart = Some(restart);
             Ok(Box::new(studio))
         }),
@@ -84,6 +92,7 @@ fn main() -> eframe::Result {
 
 struct Studio {
     tray: tray::Tray,
+    hide_on_start: bool,
     prefs: Preferences,
     editor: Editor,
 }
@@ -152,6 +161,7 @@ impl Studio {
         cc: &eframe::CreationContext<'_>,
         icon: egui::IconData,
         profiles: anyhow::Result<Option<profiles::Profiles>>,
+        launch: Launch,
     ) -> anyhow::Result<Self> {
         let mut registry = Registry::default();
         pixel_sources::register(&mut registry)?;
@@ -260,18 +270,14 @@ impl Studio {
             Ok(settings) => editor.devices.startup = settings,
             Err(error) => editor.message = format!("{error:#}"),
         }
-        let arg = std::env::args_os().nth(1);
-        let preview = arg.as_deref() == Some(std::ffi::OsStr::new("--preview"));
-        if arg.is_none() && editor.profiles.owns_lock() {
+        let preview = launch == Launch::Preview;
+        let managed = launch.managed() && editor.profiles.owns_lock();
+        if managed {
             editor.deck = deck::Deck::load(&cc.egui_ctx);
             editor.social.init_accounts();
         }
-        editor
-            .stream
-            .init_twitch(arg.is_none() && editor.profiles.owns_lock());
-        let explicit = arg
-            .filter(|_| !preview)
-            .map(|p| pixel_show::manifest(std::path::Path::new(&p)));
+        editor.stream.init_twitch(managed);
+        let explicit = launch.project();
         let project = explicit.as_deref().map_or_else(
             || editor.profiles.current(&editor.devices.startup),
             Project::load,
@@ -311,6 +317,11 @@ impl Studio {
             Err(_) => {}
         }
         Ok(Self {
+            hide_on_start: launch == Launch::SignInTray
+                && managed
+                && editor.message.is_empty()
+                && !prefs.setup_pending
+                && !editor.devices.setup_open(),
             prefs,
             editor,
             tray,
@@ -321,6 +332,9 @@ impl Studio {
 impl eframe::App for Studio {
     fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         let e = &mut self.editor;
+        if std::mem::take(&mut self.hide_on_start) {
+            self.tray.hide(ctx);
+        }
         if e.profiles.restore_requested(ctx) {
             self.tray.show();
         }

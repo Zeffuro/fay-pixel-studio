@@ -500,6 +500,12 @@ impl Editor {
         if matches!(action, Action::Play) {
             self.play_on_display();
         }
+        #[cfg(windows)]
+        if !matches!(action, Action::Skip)
+            && let Err(error) = wizard.choices.sign_in.save()
+        {
+            self.message = format!("{} {error}", self.lang.t("settings-signin-error"));
+        }
         Ok(())
     }
 }
