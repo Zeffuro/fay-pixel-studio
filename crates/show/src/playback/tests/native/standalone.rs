@@ -2,6 +2,71 @@ use super::super::events::banner;
 use super::*;
 
 #[test]
+fn blank_clears_a_native_program_without_releasing_its_handle() -> Result<()> {
+    let player = player()?;
+    let (events, rx) = mpsc::channel();
+    let mut held = player.play_scene_clips(
+        project(&[], 0),
+        Scene {
+            name: "Clock".into(),
+            layers: vec![Layer::new("test-clock", json!({}))],
+        },
+        Box::new(Recorder {
+            events,
+            gate: None,
+            fail: false,
+        }),
+    )?;
+    assert_eq!(next(&rx), (3, u64::MAX - 1));
+    let active = wait(&player, |s| s.native_program && !s.uploading);
+    player.blank();
+    assert_eq!(next(&rx), (0, 0));
+    let black = wait(&player, |s| s.blanked);
+    assert!(held.active() && !black.native_program && !black.uploading);
+    assert_eq!(black.frame.as_slice(), [[0; 3]; 2]);
+    player.resume();
+    assert_eq!(next(&rx), (3, u64::MAX - 1));
+    wait(&player, |s| s.native_program && !s.uploading);
+    player.blank();
+    assert_eq!(next(&rx), (0, 0));
+    wait(&player, |s| s.blanked);
+    held.update(scene(120, 0));
+    player.blank();
+    assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+    player.resume();
+    assert_eq!(next(&rx), (60, 0));
+    let back = wait(&player, |s| s.live_scene && !s.uploading);
+    assert_eq!(back.playback_id, active.playback_id);
+    assert!(held.active());
+    drop(held);
+    assert_eq!(next(&rx), (0, 0));
+    wait(&player, |s| !s.playing);
+    Ok(())
+}
+
+#[test]
+fn blank_suspends_a_stored_loop_and_resumes_the_remaining_clip() -> Result<()> {
+    let player = player()?;
+    let rx = start_loop(&player, SlotPlan::recall(vec![4, 7]))?;
+    let active = wait(&player, |s| s.slots_active && s.elapsed_ms >= 50);
+    player.blank();
+    assert_eq!(next(&rx), (0, 0));
+    let blank = wait(&player, |s| s.blanked);
+    assert!(!blank.slots_active && !player.align_slots(active.playback_id, 1));
+    assert!(rx.recv_timeout(Duration::from_millis(800)).is_err());
+    assert_eq!(player.status().elapsed_ms, blank.elapsed_ms);
+    player.resume();
+    assert_eq!(next(&rx), (40, (750 - blank.elapsed_ms).div_ceil(10) * 10));
+    let back = wait(&player, |s| !s.blanked && !s.uploading);
+    assert_eq!(back.playback_id, active.playback_id);
+    assert_eq!(back.slot_writes, 0);
+    assert_eq!(next(&rx), (7, 0));
+    player.stop();
+    assert_eq!(next(&rx), (0, 0));
+    Ok(())
+}
+
+#[test]
 fn replay_clear_waits_for_the_display_then_returns_to_the_stored_tail() -> Result<()> {
     let player = player()?;
     let (events, rx) = mpsc::channel();

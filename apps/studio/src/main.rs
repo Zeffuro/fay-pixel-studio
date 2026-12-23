@@ -110,6 +110,7 @@ struct Editor {
     scheduler: schedule::Runtime,
     deck: deck::Deck,
     held: held::Held,
+    stopped: Option<tray::Stopped>,
     library_scene: Option<String>,
     audio: audio::Audio,
     profiles: profiles::Profiles,
@@ -205,6 +206,7 @@ impl Studio {
             scheduler: Default::default(),
             deck: Default::default(),
             held: Default::default(),
+            stopped: None,
             library_scene: None,
             audio,
             profiles: Default::default(),
@@ -338,8 +340,6 @@ impl eframe::App for Studio {
         if e.profiles.restore_requested(ctx) {
             self.tray.show();
         }
-        let quit = self.tray.update(ctx, &e.lang);
-        e.settings.tray_available = self.tray.available();
         e.poll_devices();
         e.poll_updates(ctx, self.prefs.setup_pending);
         if e.busy() {
@@ -351,6 +351,8 @@ impl eframe::App for Studio {
             e.devices.live = false;
             e.output = false;
         }
+        let quit = self.tray.poll(ctx, e);
+        e.settings.tray_available = self.tray.available();
         e.tick_schedule(ctx);
         e.poll_stream(ctx);
         e.poll_weather(ctx);

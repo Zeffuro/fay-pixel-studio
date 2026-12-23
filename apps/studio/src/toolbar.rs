@@ -211,6 +211,22 @@ impl Editor {
             }
             return;
         }
+        if s.blanked {
+            if Icon::Play
+                .compact(ui, self.lang.t("tray-resume"), true)
+                .clicked()
+            {
+                self.player.resume();
+            }
+            if Icon::Stop
+                .compact(ui, self.lang.t("tray-stop"), true)
+                .clicked()
+            {
+                self.stop_playback();
+            }
+            ui.strong(self.lang.t("tray-blank"));
+            return;
+        }
         if !s.playing {
             let ready = self.led_ready();
             if Icon::Play
@@ -258,11 +274,9 @@ impl Editor {
             progress(ui, s.event_elapsed_ms, s.event_duration_ms);
         } else if self.held.active() {
             if Icon::Stop.compact(ui, self.lang.t("stop"), true).clicked() {
-                self.scheduler.stop_waiting();
-                self.stream.cancel_pending_output();
-                self.player.stop();
+                self.stop_playback();
             }
-            ui.strong(s.event.as_ref().unwrap_or(&s.scene));
+            ui.strong(self.snapshot.event.as_ref().unwrap_or(&self.snapshot.scene));
             ui.weak(self.lang.t("scene-held"));
         } else {
             let (icon, label) = if s.paused {
@@ -281,15 +295,21 @@ impl Editor {
                 self.player.next();
             }
             if Icon::Stop.compact(ui, self.lang.t("stop"), true).clicked() {
-                self.scheduler.stop_waiting();
-                self.stream.cancel_pending_output();
-                self.player.stop();
+                self.stop_playback();
             }
             if Icon::Text.button(ui, self.lang.t("quick-text")).clicked() {
                 self.quick_text.open_text();
             }
+            let s = &self.snapshot;
             ui.strong(s.event.as_ref().unwrap_or(&s.scene));
             progress(ui, s.elapsed_ms, s.duration_ms);
+        }
+        if self.snapshot.playing
+            && Icon::Blank
+                .compact(ui, self.lang.t("tray-blank"), !self.busy())
+                .clicked()
+        {
+            self.blank_display();
         }
         if let Some(score) = self.live_match.score_status(&self.snapshot) {
             ui.strong(score);

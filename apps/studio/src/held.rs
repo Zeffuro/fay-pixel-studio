@@ -99,6 +99,10 @@ impl Held {
             .as_deref()
     }
 
+    pub fn request(&self) -> Option<&Request> {
+        self.current().filter(|s| !s.detached).map(|s| &s.request)
+    }
+
     pub fn detach_missing(&mut self, doc: &pixel_show::Project) {
         if let Some((prior, _, detached)) = self.0.as_mut().and_then(|s| s.before_drawing.as_mut())
             && prior
@@ -484,6 +488,10 @@ impl Editor {
     }
 
     pub fn present(&mut self, request: Request) {
+        self.present_on(request, self.has_display());
+    }
+
+    pub(crate) fn present_on(&mut self, request: Request, display: bool) {
         if self.busy() {
             return;
         }
@@ -497,7 +505,7 @@ impl Editor {
                 return;
             }
             self.cancel_inserts();
-        } else if self.has_display() {
+        } else if display {
             self.focus = Some(Tab::Stage);
             self.connect_scene(request);
             return;
@@ -529,7 +537,7 @@ impl Editor {
     }
 
     pub fn output_mode(&mut self, ui: &mut Ui) {
-        if !self.snapshot.playing || self.connecting() {
+        if !self.snapshot.playing || self.connecting() || self.snapshot.blanked {
             return;
         }
         let held = self.held.active();
@@ -570,15 +578,19 @@ impl Editor {
             )
             .on_hover_text(self.lang.t("playlist-mode-hint"));
         if list.clicked() && held {
-            if !standalone {
-                self.held.stop();
-            } else if self.devices.live {
-                self.request_playlist();
-            } else {
-                self.start(false);
-            }
-            self.output = true;
+            self.return_to_playlist();
         }
+    }
+
+    pub(crate) fn return_to_playlist(&mut self) {
+        if !self.held.standalone() {
+            self.held.stop();
+        } else if self.devices.live {
+            self.request_playlist();
+        } else {
+            self.start(false);
+        }
+        self.output = true;
     }
 
     pub fn playlist_actions(&mut self, ui: &mut Ui) {

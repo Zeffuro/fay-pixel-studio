@@ -14,6 +14,7 @@ pub(crate) enum Icon {
     Reset,
     Plugins,
     Display,
+    Blank,
     Settings,
     Play,
     PlayList,
@@ -195,10 +196,13 @@ impl Icon {
                 }
                 path(&[(0., 4.), (0., 7.)]);
             }
-            Self::Display => {
+            Self::Display | Self::Blank => {
                 outline(-7., -6., 14., 10.);
                 path(&[(0., 4.), (0., 7.)]);
                 path(&[(-4., 7.), (4., 7.)]);
+                if matches!(self, Self::Blank) {
+                    path(&[(-7., -8.), (7., 6.)]);
+                }
             }
             Self::Settings => {
                 let teeth = (0..32)

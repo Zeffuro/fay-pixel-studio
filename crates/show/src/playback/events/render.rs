@@ -63,7 +63,7 @@ impl Job {
         let mut displayed_cue = Weak::new();
         loop {
             let showing = {
-                let mut state = shared.state.lock().unwrap();
+                let mut state = self.hold_blank(shared, snapshot, &mut output)?;
                 if !state.can_show(self.id) {
                     return Ok(recall);
                 }
@@ -251,6 +251,7 @@ impl Job {
                 snapshot.event_elapsed_ms = elapsed.as_millis() as u64;
                 if first {
                     snapshot.event = Some(source.name.clone());
+                    snapshot.blanked = false;
                     snapshot.paused = false;
                     snapshot.event_duration_ms = duration_ms.unwrap_or_default();
                     snapshot.scheduled = matches!(&showing, Showing::Scheduled(_));

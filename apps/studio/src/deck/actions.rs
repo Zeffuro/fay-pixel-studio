@@ -1,5 +1,5 @@
 use super::{ACTIONS, Command, server::Event};
-use crate::{Editor, I18n, Project, held::Request, preview::Timeline, stream::Alerts, tray::Tray};
+use crate::{Editor, I18n, Project, held::Request, stream::Alerts, tray::Tray};
 use eframe::egui::Context;
 use pixel_core::Scene;
 use pixel_timeline::{Playlist, Target};
@@ -109,14 +109,8 @@ impl Editor {
             status.playing && !self.held.active() && !self.busy() && status.schedule_pending == 0;
         let show = !self.busy() && !status.paused;
         match command.action {
-            "program-stop" | "black" | "disconnect" => {
-                self.scheduler.stop_waiting();
-                self.stream.cancel_pending_output();
-                if self.connecting() {
-                    self.devices.cancel();
-                }
-                self.player.stop();
-            }
+            "program-stop" | "black" | "disconnect" => self.stop_playback(),
+            "resume" if status.blanked => self.player.resume(),
             "pause" if transport && !status.paused => self.player.pause(),
             "resume" if transport && status.paused => self.player.resume(),
             "next" if transport => self.player.next(),
@@ -150,13 +144,7 @@ impl Editor {
                     }
                     self.request_playlist();
                 } else {
-                    let running = Timeline::new(&project);
-                    if let Err(e) = self.player.play(project, vec![]) {
-                        self.message = e.to_string();
-                        return false;
-                    }
-                    self.running = running;
-                    self.output = true;
+                    return self.preview_program(project);
                 }
             }
             "previous-scene" | "next-scene" if show => {

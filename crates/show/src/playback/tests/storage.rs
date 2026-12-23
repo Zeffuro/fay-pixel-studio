@@ -13,6 +13,7 @@ use Event::*;
 
 struct Memory {
     events: mpsc::Sender<Event>,
+    store_ack: Option<mpsc::Receiver<()>>,
     delay: Duration,
     invalid: Option<u8>,
     failed: Option<u8>,
@@ -53,6 +54,9 @@ impl ClipOutput for Memory {
 
     fn store_clip(&mut self, slot: u8, _: &[(WireFrame, u16)]) -> Result<(), String> {
         self.events.send(Store(slot)).unwrap();
+        if let Some(ack) = self.store_ack.take() {
+            ack.recv_timeout(Duration::from_secs(3)).unwrap();
+        }
         if self.failed == Some(slot) {
             Err("write failed".into())
         } else {
@@ -76,6 +80,7 @@ fn fixture() -> (Playback, Project, Box<Memory>, mpsc::Receiver<Event>) {
         doc,
         Box::new(Memory {
             events,
+            store_ack: None,
             delay: Duration::ZERO,
             invalid: None,
             failed: None,
@@ -175,6 +180,23 @@ fn delayed_slot_start_holds_the_previous_frame_once_and_stop_wakes_it() -> Resul
     wait(&player, |s| s.index == 2 && s.starting_slot);
     player.stop();
     assert_eq!(next(&rx), Clear);
+    Ok(())
+}
+
+#[test]
+fn blank_preempts_a_delayed_start_and_exit_cannot_restart_the_loop() -> Result<()> {
+    let (mut player, doc, mut output, rx) = fixture();
+    output.delay = Duration::from_secs(10);
+    player.play_slots(doc, output, SlotPlan::recall(vec![5, 6, 7]))?;
+    assert_eq!(next(&rx), Play(vec![5, 6, 7]));
+    wait(&player, |s| s.starting_slot);
+    player.blank();
+    assert_eq!(next(&rx), Clear);
+    let blank = wait(&player, |s| s.blanked);
+    assert!(blank.slots_confirmed && !blank.starting_slot && !blank.slots_active);
+    assert!(blank.pending_frame.is_none());
+    player.shutdown(true);
+    assert_eq!(rx.into_iter().collect::<Vec<_>>(), [Clear]);
     Ok(())
 }
 
@@ -310,6 +332,30 @@ fn quitting_preserves_confirmed_loops_only_when_requested() -> Result<()> {
         }
         assert!(rx.try_recv().is_err());
     }
+    Ok(())
+}
+
+#[test]
+fn blank_during_install_waits_for_the_current_write_and_never_repeats_it() -> Result<()> {
+    let (player, doc, mut output, rx) = fixture();
+    let (release, ack) = mpsc::channel();
+    output.store_ack = Some(ack);
+    player.play_slots(doc, output, SlotPlan::install(vec![1, 2, 3]))?;
+    assert_eq!(next(&rx), Store(1));
+    player.blank();
+    release.send(())?;
+    assert_eq!(next(&rx), Clear);
+    wait(&player, |s| s.blanked);
+    assert!(rx.try_recv().is_err());
+    player.resume();
+    for event in [Store(2), Store(3), Play(vec![1, 2, 3])] {
+        assert_eq!(next(&rx), event);
+    }
+    let resumed = wait(&player, |s| s.slots_active);
+    assert!(!resumed.blanked);
+    assert_eq!(resumed.slot_writes, 3);
+    player.stop();
+    assert_eq!(next(&rx), Clear);
     Ok(())
 }
 

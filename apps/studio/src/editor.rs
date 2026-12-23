@@ -73,11 +73,18 @@ impl Editor {
             };
         }
         self.message.clear();
-        self.running = crate::preview::Timeline::new(&project);
-        match self.player.play(project, vec![]) {
-            Ok(()) => self.output = true,
-            Err(e) => self.message = e.to_string(),
+        self.preview_program(project);
+    }
+
+    pub(crate) fn preview_program(&mut self, project: Project) -> bool {
+        let running = crate::preview::Timeline::new(&project);
+        if let Err(e) = self.player.play(project, vec![]) {
+            self.message = e.to_string();
+            return false;
         }
+        self.running = running;
+        self.output = true;
+        true
     }
 
     pub fn undo(&mut self, redo: bool) {
@@ -237,6 +244,7 @@ impl Editor {
             },
         };
         self.player.stop();
+        self.stopped = None;
         self.devices.cancel();
         self.stream.reset_output();
         self.imported_from = imported;

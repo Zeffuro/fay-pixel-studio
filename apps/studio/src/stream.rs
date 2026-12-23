@@ -326,6 +326,9 @@ impl Alerts {
 }
 
 fn policy_applies(policy: AlertPolicy, snapshot: &Snapshot) -> bool {
+    if snapshot.blanked {
+        return false;
+    }
     match policy {
         AlertPolicy::IgnoreDuringPlayback => !snapshot.playing,
         AlertPolicy::Interrupt | AlertPolicy::WaitForCue => snapshot.playing,
@@ -404,7 +407,7 @@ impl Editor {
                 _ => sender.clear_pending(),
             }
         }
-        if idle_blocked || self.closing {
+        if idle_blocked || self.closing || self.snapshot.blanked {
             state.cancel_pending_output();
             return;
         }
@@ -679,6 +682,31 @@ fn alerts_received_before_arming_are_history_only() {
     );
     assert_eq!(state.recent.len(), 1);
     assert!(state.pending.is_empty());
+}
+
+#[test]
+fn blanked_output_keeps_chat_history_without_replaying_messages() {
+    let mut state = Alerts::new(Default::default());
+    state.armed = true;
+    let mut status = Snapshot {
+        playing: true,
+        blanked: true,
+        ..Default::default()
+    };
+    let rule = Rule {
+        enabled: true,
+        third_party: false,
+        policy: AlertPolicy::Interrupt,
+        ..Default::default()
+    };
+    state
+        .rules
+        .insert(route(Provider::Twitch, Kind::Chat), rule);
+    state.receive(pixel_stream::sample(Provider::Twitch, Kind::Chat), &status);
+    assert_eq!(state.recent.len(), 1);
+    assert!(state.pending.is_empty());
+    status.blanked = false;
+    assert!(state.next(&status, false).is_none());
 }
 
 #[test]

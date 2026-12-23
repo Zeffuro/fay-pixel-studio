@@ -82,6 +82,10 @@ impl State {
             self.snapshot.source_kinds = Arc::default();
         }
         self.live = None;
+        self.clear_alerts();
+    }
+
+    pub(super) fn clear_alerts(&mut self) {
         self.events.clear();
         self.event_generation = self.event_generation.wrapping_add(1);
     }
@@ -105,7 +109,11 @@ impl State {
     }
 
     fn can_schedule(&self, id: u64) -> bool {
-        self.snapshot.playing && !self.cancelled(id) && self.skips == 0 && self.seek.is_none()
+        self.snapshot.playing
+            && !self.blank
+            && !self.cancelled(id)
+            && self.skips == 0
+            && self.seek.is_none()
     }
 
     fn expire_events(&mut self) {

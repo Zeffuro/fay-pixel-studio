@@ -5,6 +5,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod transport;
+pub(crate) use transport::Stopped;
+use transport::{Entry, Menu};
+
 #[cfg(any(windows, target_os = "macos"))]
 #[path = "tray/desktop.rs"]
 mod platform;
@@ -15,22 +19,37 @@ mod platform;
 const TITLE: &str = "Fay Pixel Studio";
 const CHECK_INTERVAL: Duration = Duration::from_secs(5);
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Action {
     Show,
+    Manual,
+    Timed,
+    Scene(String),
+    Playlist(String),
+    Stop,
+    Blank,
+    Resume,
     Quit,
 }
 
 struct Events {
     ctx: Context,
-    pending: Mutex<Option<Action>>,
+    pending: Mutex<Pending>,
+}
+
+#[derive(Default)]
+struct Pending {
+    show: bool,
+    command: Option<Action>,
 }
 
 impl Events {
     fn send(&self, action: Action) {
         let mut pending = self.pending.lock().unwrap();
-        if *pending != Some(Action::Quit) {
-            *pending = Some(action);
+        if action == Action::Show {
+            pending.show = true;
+        } else if pending.command != Some(Action::Quit) {
+            pending.command = Some(action);
         }
         drop(pending);
         self.ctx.request_repaint_of(ViewportId::ROOT);
@@ -41,6 +60,8 @@ pub struct Tray {
     icon: Option<platform::Icon>,
     events: Arc<Events>,
     language: Language,
+    menu: Option<Menu>,
+    refresh: Instant,
     next_check: Option<Instant>,
 }
 
@@ -61,6 +82,8 @@ impl Tray {
             icon,
             events,
             language: lang.choice,
+            menu: None,
+            refresh: Instant::now(),
             next_check: None,
         }
     }
@@ -81,14 +104,32 @@ impl Tray {
         }
     }
 
-    pub fn update(&mut self, ctx: &Context, lang: &I18n) -> bool {
-        if self.language != lang.choice
-            && let Some(icon) = &self.icon
-        {
-            icon.localize(lang);
-            self.language = lang.choice;
+    pub fn poll(&mut self, ctx: &Context, editor: &mut crate::Editor) -> bool {
+        let action = self.update(ctx);
+        let quit = action == Some(Action::Quit);
+        let clicked = action.is_some();
+        if let Some(action) = action {
+            editor.tray_action(action);
+            ctx.request_repaint();
         }
-        let action = self.events.pending.lock().unwrap().take();
+        let now = Instant::now();
+        let changed = self.language != editor.lang.choice;
+        if let Some(icon) = &self.icon
+            && (clicked || changed || now >= self.refresh)
+        {
+            let menu = Menu::new(editor);
+            if clicked || changed || self.menu.as_ref() != Some(&menu) {
+                icon.sync(&editor.lang, &menu);
+                self.language = editor.lang.choice;
+                self.menu = Some(menu);
+            }
+            self.refresh = now + Duration::from_millis(250);
+        }
+        quit
+    }
+
+    fn update(&mut self, ctx: &Context) -> Option<Action> {
+        let Pending { show, command } = std::mem::take(&mut *self.events.pending.lock().unwrap());
         let now = Instant::now();
         if self.next_check.is_some_and(|deadline| now >= deadline)
             || ctx.input(|i| i.viewport().close_requested())
@@ -99,7 +140,8 @@ impl Tray {
                 self.next_check = Some(now + CHECK_INTERVAL);
             }
         }
-        if action.is_some() || (self.next_check.is_some() && !self.available()) {
+        if show || command == Some(Action::Quit) || (self.next_check.is_some() && !self.available())
+        {
             self.next_check = None;
             ctx.send_viewport_cmd(ViewportCommand::Visible(true));
             ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
@@ -107,7 +149,7 @@ impl Tray {
         } else if let Some(deadline) = self.next_check {
             ctx.request_repaint_after(deadline.saturating_duration_since(Instant::now()));
         }
-        action == Some(Action::Quit)
+        command.or_else(|| show.then_some(Action::Show))
     }
 }
 
@@ -122,7 +164,7 @@ mod platform {
             anyhow::bail!("System tray unsupported")
         }
 
-        pub fn localize(&self, _: &I18n) {}
+        pub fn sync(&self, _: &I18n, _: &Menu) {}
 
         pub fn registered(&self) -> bool {
             false
@@ -134,23 +176,23 @@ mod platform {
 mod tests {
     use super::*;
 
-    fn headless() -> (Context, I18n, Tray) {
+    fn headless() -> (Context, Tray) {
         let ctx = Context::default();
         let lang = I18n::new(Language::English);
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
         let tray = Tray::new(&cc, &crate::artwork::icon(), &lang);
-        (ctx, lang, tray)
+        (ctx, tray)
     }
 
     #[test]
     fn unavailable_tray_never_hides_and_lost_tray_restores() {
-        let (ctx, lang, mut tray) = headless();
+        let (ctx, mut tray) = headless();
         assert!(!tray.available());
         let output = ctx.run_ui(Default::default(), |_| tray.hide(&ctx));
         let commands = &output.viewport_output[&ViewportId::ROOT].commands;
         assert!(!commands.contains(&ViewportCommand::Visible(false)));
         tray.next_check = Some(Instant::now());
-        let output = ctx.run_ui(Default::default(), |_| assert!(!tray.update(&ctx, &lang)));
+        let output = ctx.run_ui(Default::default(), |_| assert!(tray.update(&ctx).is_none()));
         assert!(
             output.viewport_output[&ViewportId::ROOT]
                 .commands
@@ -161,7 +203,7 @@ mod tests {
 
     #[test]
     fn show_wakes_an_idle_root_viewport_without_quitting() {
-        let (ctx, lang, mut tray) = headless();
+        let (ctx, mut tray) = headless();
         for _ in 0..3 {
             let _ = ctx.run_ui(Default::default(), |_| {});
         }
@@ -173,7 +215,9 @@ mod tests {
             (wake.viewport_id, wake.delay),
             (ViewportId::ROOT, Duration::ZERO)
         );
-        let output = ctx.run_ui(Default::default(), |_| assert!(!tray.update(&ctx, &lang)));
+        let output = ctx.run_ui(Default::default(), |_| {
+            assert_eq!(tray.update(&ctx), Some(Action::Show))
+        });
         assert!(
             output.viewport_output[&ViewportId::ROOT]
                 .commands
@@ -183,12 +227,12 @@ mod tests {
 
     #[test]
     fn quit_survives_a_second_click_and_restores_before_prompt() {
-        let (ctx, lang, mut tray) = headless();
+        let (ctx, mut tray) = headless();
         tray.events.send(Action::Quit);
         tray.events.send(Action::Show);
         let mut quits = 0;
         let output = ctx.run_ui(Default::default(), |_| {
-            quits += usize::from(tray.update(&ctx, &lang));
+            quits += usize::from(tray.update(&ctx) == Some(Action::Quit));
         });
         assert_eq!(quits, 1);
         let commands = &output.viewport_output[&ViewportId::ROOT].commands;
@@ -197,6 +241,48 @@ mod tests {
             ViewportCommand::Minimized(false),
             ViewportCommand::Focus,
         ]));
-        assert!(!tray.update(&ctx, &lang));
+        assert!(tray.update(&ctx).is_none());
+    }
+
+    #[test]
+    fn opening_studio_does_not_swallow_stop() {
+        let (ctx, mut tray) = headless();
+        tray.events.send(Action::Stop);
+        tray.show();
+        let output = ctx.run_ui(Default::default(), |_| {
+            assert_eq!(tray.update(&ctx), Some(Action::Stop));
+        });
+        assert!(
+            output.viewport_output[&ViewportId::ROOT]
+                .commands
+                .contains(&ViewportCommand::Focus)
+        );
+    }
+
+    #[test]
+    fn playback_commands_leave_the_window_hidden() {
+        let (ctx, mut tray) = headless();
+        for action in [
+            Action::Manual,
+            Action::Timed,
+            Action::Blank,
+            Action::Resume,
+            Action::Stop,
+            Action::Scene("snow".into()),
+            Action::Playlist("Winter".into()),
+        ] {
+            tray.events.send(action.clone());
+            let mut received = None;
+            let output = ctx.run_ui(Default::default(), |_| {
+                received = tray.update(&ctx);
+            });
+            assert_eq!(received, Some(action));
+            assert!(
+                !output.viewport_output[&ViewportId::ROOT]
+                    .commands
+                    .iter()
+                    .any(|c| matches!(c, ViewportCommand::Visible(true) | ViewportCommand::Focus))
+            );
+        }
     }
 }

@@ -43,6 +43,7 @@ pub struct Snapshot {
     pub elapsed_ms: u64,
     pub duration_ms: u64,
     pub paused: bool,
+    pub blanked: bool,
     pub playing: bool,
     pub error: Option<String>,
     pub size: (u32, u32),
@@ -71,7 +72,8 @@ impl Snapshot {
         self.scheduled = false;
         self.event_elapsed_ms = 0;
         self.event_duration_ms = 0;
-        self.event.take().is_some()
+        let blanked = std::mem::take(&mut self.blanked);
+        self.event.take().is_some() || blanked
     }
 
     pub fn can_align(&self, index: usize) -> bool {
@@ -127,6 +129,8 @@ struct State {
     event_generation: u64,
     id: u64,
     paused: bool,
+    blank: bool,
+    resume_after_blank: bool,
     skips: usize,
     seek: Option<(usize, u64)>,
     align: Option<(usize, Instant)>,
@@ -290,6 +294,8 @@ impl Playback {
         state.live = live;
         let id = state.id;
         state.paused = false;
+        state.blank = false;
+        state.resume_after_blank = false;
         state.skips = 0;
         state.seek = None;
         state.align = None;
@@ -342,8 +348,29 @@ impl Playback {
         self.update(|s| s.paused = true);
     }
 
+    pub fn blank(&self) {
+        let mut state = self.shared.state.lock().unwrap();
+        if state.snapshot.playing && !state.cancelled(state.id) {
+            state.resume_after_blank = false;
+            if state.blank {
+                return;
+            }
+            state.blank = true;
+            state.align = None;
+            state.clear_alerts();
+            self.shared.wake.notify_one();
+        }
+    }
+
     pub fn resume(&self) {
-        self.update(|s| s.paused = false);
+        self.update(|s| {
+            if s.blank && !s.snapshot.blanked {
+                s.resume_after_blank = true;
+            } else {
+                s.blank = false;
+            }
+            s.paused = false;
+        });
     }
 
     pub fn next(&self) {
@@ -368,6 +395,7 @@ impl Playback {
             || s.uploading
             || s.event.is_some()
             || state.has_events()
+            || state.blank
             || state.paused
             || state.seek.is_some()
             || state.skips != 0
@@ -540,7 +568,8 @@ impl Job {
 
         loop {
             let (paused, skips, seek) = {
-                let mut state = shared.state.lock().unwrap();
+                let mut state =
+                    self.hold_blank(shared, &mut snapshot, &mut EventOutput::Stream(outputs))?;
                 if state.cancelled(self.id) {
                     return Ok(());
                 }
@@ -625,7 +654,7 @@ impl Job {
             if state.cancelled(self.id) {
                 return Ok(());
             }
-            if state.skips > 0 || state.seek.is_some() {
+            if state.blank || state.skips > 0 || state.seek.is_some() {
                 continue;
             }
             for (output, frame) in outputs.iter().zip(frames) {

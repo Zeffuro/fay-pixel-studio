@@ -86,7 +86,7 @@ impl Shared {
         let (mut state, _) = self
             .wake
             .wait_timeout_while(state, at.saturating_duration_since(Instant::now()), |s| {
-                !s.cancelled(id) && valid(s)
+                !s.cancelled(id) && !s.blank && valid(s)
             })
             .unwrap();
         let interrupted = !state.cancelled(id) && state.has_events() && Instant::now() < at;
@@ -146,7 +146,11 @@ impl Job {
         let mut pending = None;
         'playback: loop {
             let (paused, skips, seek, align) = {
-                let mut state = shared.state.lock().unwrap();
+                let mut state = self.hold_blank(
+                    shared,
+                    &mut snapshot,
+                    &mut EventOutput::Native(output, touched),
+                )?;
                 if state.cancelled(self.id) {
                     return Ok(());
                 }
@@ -157,6 +161,9 @@ impl Job {
                     state.align.take(),
                 )
             };
+            if snapshot.blanked {
+                lead_in = None;
+            }
             let interrupted = snapshot.clear_event();
             // A saved loop can resume immediately at a cue boundary without uploading a partial GIF.
             let recall_held =
@@ -326,7 +333,11 @@ impl Job {
                     if state.cancelled(self.id) {
                         return Ok(());
                     }
-                    if state.skips != 0 || state.paused != paused || state.seek.is_some() {
+                    if state.blank
+                        || state.skips != 0
+                        || state.paused != paused
+                        || state.seek.is_some()
+                    {
                         current = None;
                         snapshot.slots_active = false;
                         clock = Instant::now();
@@ -403,7 +414,7 @@ impl Job {
                         &mut snapshot,
                         EventOutput::Native(output, touched),
                     )?;
-                    if snapshot.event.is_some() {
+                    if snapshot.event.is_some() || snapshot.blanked {
                         restart_slot = held;
                         continue 'playback;
                     }
@@ -455,7 +466,7 @@ impl Job {
             if state.cancelled(self.id) {
                 return Ok(());
             }
-            if state.skips == 0 && state.paused == paused && state.seek.is_none() {
+            if !state.blank && state.skips == 0 && state.paused == paused && state.seek.is_none() {
                 state.snapshot = snapshot.clone();
                 if snapshot.slot_pending.is_some() {
                     state.snapshot.pending_frame.clone_from(&pending);

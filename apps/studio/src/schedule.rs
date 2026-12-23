@@ -179,17 +179,21 @@ impl Editor {
     }
 
     pub fn start_rotation(&mut self) -> bool {
+        let display = if self.snapshot.playing {
+            self.devices.live
+        } else {
+            self.has_display()
+        };
+        self.start_rotation_on(display)
+    }
+
+    pub(crate) fn start_rotation_on(&mut self, on_panel: bool) -> bool {
         if self.busy() || self.scheduler.inhibited {
             return false;
         }
         let (project, errors) = self.doc.rotation(&self.lang.t("schedule-base"));
         self.scheduler.error = errors.join("\n");
         let Some(project) = project else { return false };
-        let on_panel = if self.snapshot.playing {
-            self.devices.live
-        } else {
-            self.has_display()
-        };
         if on_panel {
             if self.play_project(project, false) {
                 return true;

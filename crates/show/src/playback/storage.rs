@@ -1,4 +1,4 @@
-use super::{Job, Shared, Snapshot};
+use super::{EventOutput, Job, Shared, Snapshot};
 use crate::Project;
 use anyhow::{Context, Result, ensure};
 use pixel_core::Registry;
@@ -211,12 +211,16 @@ impl Job {
                 .map_err(anyhow::Error::msg)
                 .with_context(|| name.clone())?;
         }
+        let mixed = plan.mixed;
         for (slot, index, name, frames) in uploads {
             {
-                let mut state = shared.state.lock().unwrap();
+                let mut state =
+                    self.hold_blank(shared, snapshot, &mut EventOutput::Native(output, touched))?;
                 if state.cancelled(self.id) {
                     return Ok(());
                 }
+                state.snapshot.blanked = false;
+                state.snapshot.uploading = true;
                 if let Some(index) = index {
                     state.snapshot.index = index;
                 }
@@ -230,7 +234,7 @@ impl Job {
                 .with_context(|| format!("Slot {slot}: {name}"))?;
             snapshot.sent += 1;
         }
-        if plan.mixed {
+        if mixed {
             snapshot.slots_confirmed = true;
         }
         Ok(())
@@ -252,6 +256,7 @@ impl super::Job {
         let s = &state.snapshot;
         if !state.closing
             || !state.keep_slots
+            || state.blank
             || state.stopped
             || state.id != self.id
             || !s.slots_confirmed

@@ -30,6 +30,15 @@ In setup or **Settings → General**, turn on **Start with Windows** to open Stu
 
 Automatic playback still follows **Displays → Play on startup** and your schedule. If Studio doesn't launch, check **Startup apps** in Windows Settings. Turn off **Start with Windows** before removing the portable folder. If you move Studio, enable it again from the new location.
 
+### Control playback from the tray
+
+Right-click the Studio icon. **Panel mode** switches between **Manual scenes** and **Timed playlist**. Pick a name under **Scenes** or **Playlists** to switch directly. A checkmark shows what's playing. Choosing a playlist here leaves your editing selection intact. If you're previewing, the switch stays in preview. From idle, Studio uses the configured display or starts a preview if there isn't one.
+
+- **Blank display** holds the output black and keeps the connection open. Use **Resume playback** to continue. Alerts received while blanked won't play afterward.
+- **Stop playback** clears the output and disconnects. Schedules and idle alerts can start output again. Use **Resume playback** to restart the last available scene or playlist from the beginning.
+
+The playback bar also has a blank display button. If a transfer is in progress, the panel may take a moment to go dark.
+
 ## Updating Studio
 
 If you're using v0.1.0, close Studio and extract the full [new release](https://github.com/Zeffuro/fay-pixel-studio/releases) into a new writable folder once. Launch Studio from there. Keep the old folder if you have linked media in it.

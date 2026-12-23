@@ -471,6 +471,7 @@ fn draw_panels(painter: &egui::Painter, wall: &pixel_outputs::Wall, canvas: Rect
 #[derive(Default)]
 pub struct Timeline {
     pub rotation: bool,
+    pub temporary: bool,
     name: String,
     ms: u64,
     items: Vec<(String, u64)>,
@@ -479,6 +480,12 @@ pub struct Timeline {
 }
 
 impl Timeline {
+    pub fn playlist_name(&self, doc: &Project) -> Option<&str> {
+        let captured = self.captured.as_ref()?;
+        let playlist = doc.playlists.get(&self.name)?;
+        (!self.rotation && captured.playlist() == playlist).then_some(&self.name)
+    }
+
     pub fn new(doc: &Project) -> Self {
         Self::build(doc, true)
     }
@@ -507,6 +514,7 @@ impl Timeline {
             ids,
             captured: capture.then(|| Box::new(doc.clone())),
             rotation: false,
+            temporary: false,
         }
     }
 

@@ -427,6 +427,7 @@ impl Editor {
                     }
                     self.running = crate::preview::Timeline::new(&project);
                     self.running.rotation = rotation;
+                    self.running.temporary = original.is_some() && !rotation;
                     let result = match route {
                         Route::Clips(sink, Some(plan)) => {
                             let plan = if self.live_match.preload().is_empty() {
