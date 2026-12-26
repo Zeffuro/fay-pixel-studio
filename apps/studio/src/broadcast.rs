@@ -333,6 +333,8 @@ fn respond(
     pending: &setup::Launch,
 ) -> io::Result<()> {
     let timeout = Duration::from_millis(350);
+    // Accepted sockets can inherit the listener's nonblocking mode on macOS.
+    socket.set_nonblocking(false)?;
     socket.set_write_timeout(Some(timeout))?;
     let mut buffer = [0; 4096];
     let mut n = 0;
@@ -397,6 +399,36 @@ fn respond(
     if matches!(route, Some("frame" | "frame-led")) {
         *activity.lock().unwrap() = Some(Instant::now());
     }
+    Ok(())
+}
+
+#[test]
+fn accepted_nonblocking_socket_waits_for_the_rest_of_the_headers() -> io::Result<()> {
+    let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))?;
+    let host = listener.local_addr()?.to_string();
+    let mut client = TcpStream::connect(&host)?;
+    client.set_read_timeout(Some(Duration::from_secs(2)))?;
+    client.write_all(b"GET /test/frame HTTP/1.1\r\nHost: ")?;
+    let (socket, _) = listener.accept()?;
+    socket.set_nonblocking(true)?;
+    let reader = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(25));
+        client.write_all(b"example.com\r\n\r\n")?;
+        let mut reply = Vec::new();
+        client.read_to_end(&mut reply)?;
+        Ok::<_, io::Error>(reply)
+    });
+    let result = respond(
+        socket,
+        &host,
+        "/test/",
+        &Mutex::default(),
+        &Mutex::default(),
+        &setup::Launch::default(),
+    );
+    let reply = reader.join().unwrap();
+    result?;
+    assert!(reply?.starts_with(b"HTTP/1.1 404"));
     Ok(())
 }
 
