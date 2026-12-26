@@ -56,6 +56,7 @@ impl Category {
                 MediaDrop,
                 MediaStorage,
                 Layout,
+                Hotkeys,
             ],
             Self::Text => &[TextDefaults],
             Self::Appearance => &[
@@ -98,6 +99,7 @@ impl Category {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Setting {
+    Hotkeys,
     Updates,
     Styles,
     Locale,
@@ -143,6 +145,11 @@ pub(super) enum Setting {
 impl Setting {
     pub(super) fn text(self) -> (&'static str, &'static str, &'static str) {
         match self {
+            Self::Hotkeys => (
+                "hotkeys-title",
+                "hotkeys-hint",
+                "keyboard global shortcuts hotkeys sneltoetsen toetsenbord stop blank resume",
+            ),
             Self::Updates => (
                 "updates-title",
                 "updates-hint",

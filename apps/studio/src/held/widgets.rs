@@ -6,7 +6,10 @@ impl Request {
         let [layer] = self.scene.layers.as_slice() else {
             return false;
         };
-        self.id.is_none() && (layer.kind == "social" || BOARD_MODES.contains(&layer.kind.as_str()))
+        self.id.is_none()
+            && (crate::music::is_widget(layer)
+                || layer.kind == "social"
+                || BOARD_MODES.contains(&layer.kind.as_str()))
     }
 }
 

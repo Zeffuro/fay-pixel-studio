@@ -122,7 +122,8 @@ fn idle_stream_keeps_an_untouched_panel_unchanged_but_clears_after_a_send() -> R
 #[test]
 fn once_visible_an_intro_keeps_the_rest_of_its_batch_past_expiration() -> Result<()> {
     let player = Playback::new(Arc::new(registry()));
-    let feed = player.interrupts();
+    let history = player.history();
+    let feed = player.interrupts().tracked(history.track("Twitch", "chat"));
     let batch = feed
         .idle_alert(
             0,
@@ -131,8 +132,13 @@ fn once_visible_an_intro_keeps_the_rest_of_its_batch_past_expiration() -> Result
         )
         .unwrap();
     player.play_idle_alert(project(&[], 0), batch, vec![], None)?;
-    wait(&player, |s| s.event.as_deref() == Some("Event 1"));
-    wait(&player, |s| s.event.as_deref() == Some("Event 2"));
+    let intro = wait(&player, |s| s.event.as_deref() == Some("Event 1"));
+    assert_eq!(intro.event_origin.unwrap().source, "Twitch");
+    assert_eq!(intro.queued_alerts, 0);
+    history.clear();
+    let message = wait(&player, |s| s.event.as_deref() == Some("Event 2"));
+    assert_eq!(message.event_origin, intro.event_origin);
+    assert_eq!(message.queued_alerts, 0);
     Ok(())
 }
 
@@ -141,7 +147,9 @@ fn goal_precedes_remaining_lineup_cards_and_returns_to_the_live_scene() -> Resul
     let player = Playback::new(Arc::new(registry()));
     let _held = player.play_scene(project(&[], 0), banner(80, None, 0).scene, vec![])?;
     let id = wait(&player, |s| s.live_scene).playback_id;
-    let feed = player.interrupts();
+    let feed = player
+        .interrupts()
+        .tracked(player.history().track("football", "goal"));
     assert!(
         feed.enqueue_cards(
             id,
@@ -154,9 +162,10 @@ fn goal_precedes_remaining_lineup_cards_and_returns_to_the_live_scene() -> Resul
     assert!(feed.interrupt_many_for(id, vec![banner(10, None, 150), banner(11, None, 150)]));
     for i in [10, 11, 2, 3, 4, 5, 6, 7, 8] {
         let name = format!("Event {i}");
-        wait(&player, |s| s.event.as_ref() == Some(&name));
+        let frame = wait(&player, |s| s.event.as_ref() == Some(&name));
+        assert_eq!(frame.event_origin.unwrap().source, "football");
     }
-    wait(&player, |s| s.live_scene);
+    assert!(wait(&player, |s| s.live_scene).event_origin.is_none());
     Ok(())
 }
 
@@ -263,6 +272,7 @@ fn indefinite_match_holds_cannot_block_a_ready_batch_or_leave_half_an_intro() ->
             Duration::MAX
         ));
     }
+    assert_eq!(player.status().queued_alerts, 4);
     assert!(!stream.enqueue(id, vec![banner(9, None, 120)], 10, Duration::MAX));
     let ready = player.interrupts();
     assert!(ready.enqueue(id, vec![banner(10, None, 120)], 1, Duration::from_secs(30)));

@@ -33,6 +33,7 @@ mod progress;
 mod solid;
 pub mod system_fonts;
 mod text;
+pub use text::read_text_file;
 
 pub const PANEL_TEXT: &str = "panel-text";
 pub const RHYTHM_STYLES: &[Label] = &[

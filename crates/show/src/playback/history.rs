@@ -27,6 +27,12 @@ pub struct Entry {
     pub decision: Decision,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Origin {
+    pub source: &'static str,
+    pub kind: &'static str,
+}
+
 #[derive(Default)]
 struct Log {
     next: u64,
@@ -51,10 +57,13 @@ impl History {
             kind,
             decision: Decision::Queued,
         });
-        Ticket(Arc::new(Active {
-            history: self.clone(),
-            id,
-        }))
+        Ticket {
+            active: Arc::new(Active {
+                history: self.clone(),
+                id,
+            }),
+            origin: Origin { source, kind },
+        }
     }
 
     pub fn entries(&self) -> Vec<Entry> {
@@ -89,11 +98,22 @@ impl Drop for Active {
 }
 
 #[derive(Clone)]
-pub struct Ticket(Arc<Active>);
+pub struct Ticket {
+    active: Arc<Active>,
+    origin: Origin,
+}
 
 impl Ticket {
+    pub fn origin(&self) -> Origin {
+        self.origin
+    }
+
+    pub fn set_output_kind(&mut self, kind: &'static str) {
+        self.origin.kind = kind;
+    }
+
     pub fn set(&self, decision: Decision) {
-        self.0.update(decision);
+        self.active.update(decision);
     }
 }
 

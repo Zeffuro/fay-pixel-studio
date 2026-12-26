@@ -146,6 +146,33 @@ mod tests {
     }
 
     #[test]
+    fn autosave_backs_up_the_prior_manifest_and_survives_unavailable_history() -> Result<()> {
+        let (_dir, mut p, mut saved) = saved_profile()?;
+        let history = p.path(0)?.with_extension("backups");
+        fs::write(&history, b"private")?;
+        let mut doc = saved.clone();
+        let now = Instant::now();
+        doc.panels[0].brightness = 13;
+        p.tick(now, false, &doc, &mut saved)?;
+        p.tick(now + DELAY, false, &doc, &mut saved)?;
+        assert_eq!(saved, doc);
+        assert_eq!(Project::load(&p.path(0)?)?, doc);
+        assert!(p.backup_error.is_some());
+        assert_eq!(fs::read(&history)?, b"private");
+        fs::remove_file(&history)?;
+
+        let prior = saved.clone();
+        doc.panels[0].brightness = 23;
+        p.tick(now + DELAY * 2, false, &doc, &mut saved)?;
+        p.tick(now + DELAY * 3, false, &doc, &mut saved)?;
+        assert!(p.backup_error.is_none());
+        let file = fs::read_dir(&history)?.next().unwrap()?.path();
+        assert_eq!(Project::load(&file)?, prior);
+        assert_eq!(Project::load(&p.path(0)?)?, doc);
+        Ok(())
+    }
+
+    #[test]
     fn failed_atomic_save_preserves_previous_file_and_retries_after_backoff() -> Result<()> {
         let (_dir, mut p, mut saved) = saved_profile()?;
         let mut doc = saved.clone();

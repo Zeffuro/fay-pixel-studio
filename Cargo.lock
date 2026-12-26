@@ -1366,7 +1366,7 @@ checksum = "caf1079563223d5d59d83c85886a56e586cfd5c1a26292e971a0fa266531ac5a"
 
 [[package]]
 name = "fay-pixel-studio"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -1380,6 +1380,7 @@ dependencies = [
  "fluent-bundle",
  "form_urlencoded",
  "getrandom 0.4.4",
+ "global-hotkey",
  "httparse",
  "image",
  "ksni",
@@ -1409,6 +1410,7 @@ dependencies = [
  "unic-langid",
  "url",
  "wgpu",
+ "windows 0.61.3",
  "windows-registry",
  "winresource",
  "zeroize",
@@ -1417,7 +1419,7 @@ dependencies = [
 
 [[package]]
 name = "fay-player"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "gif",
@@ -1781,6 +1783,25 @@ dependencies = [
  "skrifa",
  "smallvec",
  "vello_common",
+]
+
+[[package]]
+name = "global-hotkey"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ef08e1e37be25fe8a8b8b1c45ef91227786d735e909b3fb7e37080caeca69ef"
+dependencies = [
+ "block2 0.6.2",
+ "crossbeam-channel",
+ "keyboard-types",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "once_cell",
+ "thiserror 2.0.21",
+ "windows-sys 0.59.0",
+ "x11rb",
+ "xkeysym",
 ]
 
 [[package]]
@@ -3334,7 +3355,7 @@ dependencies = [
 
 [[package]]
 name = "pixel-bk-light"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "btleplug",
@@ -3353,7 +3374,7 @@ dependencies = [
 
 [[package]]
 name = "pixel-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -3362,14 +3383,14 @@ dependencies = [
 
 [[package]]
 name = "pixel-drop-position"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "pixel-football"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -3384,14 +3405,14 @@ dependencies = [
 
 [[package]]
 name = "pixel-http"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ureq",
 ]
 
 [[package]]
 name = "pixel-outputs"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "pixel-core",
  "serde",
@@ -3399,7 +3420,7 @@ dependencies = [
 
 [[package]]
 name = "pixel-show"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "pixel-core",
@@ -3411,7 +3432,7 @@ dependencies = [
 
 [[package]]
 name = "pixel-sources"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -3426,7 +3447,7 @@ dependencies = [
 
 [[package]]
 name = "pixel-stream"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64",
  "chrono",
@@ -3446,7 +3467,7 @@ dependencies = [
 
 [[package]]
 name = "pixel-timeline"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "pixel-core",
  "serde",

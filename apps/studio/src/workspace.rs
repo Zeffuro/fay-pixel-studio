@@ -23,10 +23,17 @@ pub enum Tab {
     Drawing,
     Assets,
     Broadcast,
+    OutputInspector,
+    Preflight,
 }
 
 impl Tab {
-    const TOOLS: [Self; 2] = [Self::Assets, Self::Broadcast];
+    const TOOLS: [Self; 4] = [
+        Self::Assets,
+        Self::Broadcast,
+        Self::OutputInspector,
+        Self::Preflight,
+    ];
 
     pub const PLUGINS: [Self; 5] = [
         Self::Football,
@@ -45,6 +52,8 @@ impl Tab {
             Self::Drawing => "art-edit",
             Self::Assets => "assets-title",
             Self::Broadcast => "obs-title",
+            Self::OutputInspector => "output-inspector",
+            Self::Preflight => "preflight-title",
             Self::Football => "football",
             Self::Stream => "stream-title",
             Self::Widgets => "board-title",
@@ -279,6 +288,9 @@ impl TabViewer for Editor {
                 Tab::Drawing => self.drawing_ui(ui),
                 Tab::Timeline => self.timeline(ui),
                 _ => {
+                    if *tab == Tab::Widgets {
+                        ui.spacing_mut().scroll.floating = false;
+                    }
                     egui::ScrollArea::vertical()
                         .id_salt(*tab)
                         .auto_shrink([false, false])
@@ -290,6 +302,8 @@ impl TabViewer for Editor {
                             Tab::Outputs => self.displays(ui),
                             Tab::Widgets => self.widgets_ui(ui),
                             Tab::Schedule => self.schedule_ui(ui),
+                            Tab::OutputInspector => self.output_inspector_ui(ui),
+                            Tab::Preflight => self.preflight_ui(ui),
                             Tab::Broadcast => {
                                 let size = self.doc.wall().map(|w| w.size()).unwrap_or((64, 16));
                                 if let Some(enabled) = self.broadcast.ui(

@@ -1,5 +1,6 @@
 mod links;
 mod obs;
+mod rehearsal;
 #[cfg(test)]
 mod tests;
 mod vault;
@@ -61,6 +62,7 @@ struct View {
     scenes: SceneList,
     mappings: BTreeMap<String, Target>,
     follow: bool,
+    rehearsal: bool,
     generation: u64,
 }
 
@@ -100,6 +102,7 @@ impl State {
     fn disarm(&mut self) {
         self.view.generation += 1;
         self.view.follow = false;
+        self.view.rehearsal = false;
         self.view.mappings.clear();
         self.pending = None;
     }
@@ -136,7 +139,7 @@ impl State {
             return;
         }
         self.view.program = name.to_owned();
-        self.pending = if self.view.follow {
+        self.pending = if self.view.follow && !self.view.rehearsal {
             self.view
                 .mappings
                 .get(name)
@@ -152,6 +155,7 @@ impl State {
         let (at, target) = self.pending.take()?;
         (self.view.phase == Phase::Connected
             && self.view.follow
+            && !self.view.rehearsal
             && at.elapsed() < Duration::from_secs(2)
             && self.view.mappings.get(&self.view.program) == Some(&target))
         .then_some(target)
@@ -224,6 +228,25 @@ impl Drop for Link {
         if let Some(thread) = self.handle.take() {
             let _ = thread.join();
         }
+    }
+}
+
+impl super::Broadcast {
+    pub(crate) fn link_checks(&self) -> (bool, Vec<Target>, Vec<Target>) {
+        let Some(link) = &self.automation.link else {
+            return Default::default();
+        };
+        let state = link.state.lock().unwrap();
+        let orphaned = if state.view.phase == Phase::Connected {
+            state.links.orphaned(&state.view)
+        } else {
+            vec![]
+        };
+        (
+            state.links.failed,
+            orphaned,
+            state.view.mappings.values().cloned().collect(),
+        )
     }
 }
 
@@ -390,18 +413,7 @@ impl Automation {
             view.collection,
             view.program
         ));
-        if ui
-            .checkbox(&mut view.follow, lang.t("obs-follow"))
-            .on_hover_text(lang.t("obs-follow-hint"))
-            .changed()
-        {
-            let mut state = link.state.lock().unwrap();
-            if view.generation == state.view.generation && state.view.phase == Phase::Connected {
-                state.pending = None;
-                state.view.follow = view.follow;
-            }
-        }
-        ui.label(lang.t("obs-direct-output"));
+        rehearsal::controls(ui, lang, doc, link, &mut view);
         if failed {
             ui.colored_label(ui.visuals().warn_fg_color, lang.t("obs-map-error"));
         } else if self.path.is_none() || view.scenes.values().any(Option::is_none) {

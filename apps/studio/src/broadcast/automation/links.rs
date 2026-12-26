@@ -94,6 +94,23 @@ impl Links {
         }
     }
 
+    pub(super) fn orphaned(&self, view: &View) -> Vec<Target> {
+        let Some(links) = self
+            .book
+            .ports
+            .get(&self.port)
+            .and_then(|p| p.get(&view.collection))
+        else {
+            return vec![];
+        };
+        let current: std::collections::HashSet<_> = view.scenes.values().flatten().collect();
+        links
+            .iter()
+            .filter(|(id, _)| !current.contains(*id))
+            .map(|(_, target)| target.clone())
+            .collect()
+    }
+
     pub fn prune(&mut self, doc: &super::Project) -> Option<Update> {
         let path = self.path.clone()?;
         let mut removed = false;
@@ -135,4 +152,34 @@ impl Links {
             book: self.book.clone(),
         })
     }
+}
+
+#[test]
+fn preflight_uses_obs_ids_within_the_active_collection_without_pruning() {
+    let mut links = Links::default();
+    let target = Target::Playlist("Program".into());
+    links.book.ports.insert(
+        0,
+        BTreeMap::from([
+            (
+                "Live".into(),
+                BTreeMap::from([("original".into(), target.clone())]),
+            ),
+            (
+                "Other".into(),
+                BTreeMap::from([("old".into(), Target::Scene("other".into()))]),
+            ),
+        ]),
+    );
+    let mut view = View {
+        collection: "Live".into(),
+        scenes: BTreeMap::from([("Current".into(), Some("replacement".into()))]),
+        ..Default::default()
+    };
+    assert_eq!(links.orphaned(&view), std::slice::from_ref(&target));
+    view.scenes
+        .insert("Renamed".into(), Some("original".into()));
+    assert!(links.orphaned(&view).is_empty());
+    links.restore(&mut view);
+    assert_eq!(view.mappings["Renamed"], target);
 }

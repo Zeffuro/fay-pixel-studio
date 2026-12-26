@@ -57,6 +57,10 @@ fn localized_search_includes_plugin_pages_and_setting_keywords() {
     assert!(find(&mut palette, "player history")[0].command == Command::PlayerHistory);
     assert!(find(&mut palette, "event history")[0].command == Command::History);
     assert!(find(&mut palette, "display diagnostics")[0].command == Command::Diagnostics);
+    assert!(
+        find(&mut palette, "output inspector")[0].command == Command::Tab(Tab::OutputInspector)
+    );
+    assert!(find(&mut palette, "preflight")[0].command == Command::Tab(Tab::Preflight));
     assert!(find(&mut palette, "asset browser")[0].command == Command::Tab(Tab::Assets));
     assert!(find(&mut palette, "obs browser")[0].command == Command::Tab(Tab::Broadcast));
     assert!(find(&mut palette, "obs automation")[0].command == Command::Tab(Tab::Broadcast));

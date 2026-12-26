@@ -12,6 +12,64 @@ struct Panel {
     resume: mpsc::Receiver<()>,
 }
 
+#[test]
+fn studio_take_wipes_a_still_preview_without_changing_playlist_transitions() -> anyhow::Result<()> {
+    let mut defaults: crate::settings::EditorDefaults = serde_json::from_str("{}")?;
+    assert!(!defaults.studio_transition.active());
+    defaults.studio_transition.style = pixel_core::TransitionStyle::Wipe;
+    defaults.studio_transition.duration_ms = u64::MAX;
+    defaults.normalize();
+    assert_eq!(defaults.studio_transition.duration_ms, 10_000);
+    defaults.studio_transition.duration_ms = 500;
+    let saved = serde_json::to_string(&defaults)?;
+    let restored: crate::settings::EditorDefaults = serde_json::from_str(&saved)?;
+    assert_eq!(restored.studio_transition, defaults.studio_transition);
+
+    let mut registry = Registry::default();
+    pixel_sources::register(&mut registry)?;
+    let player = Playback::new(Arc::new(registry));
+    let mut doc = Project::default();
+    let still = |name: &str, red: u8| Scene {
+        name: name.into(),
+        layers: vec![Layer::new(
+            "solid",
+            serde_json::json!({"color": [red, 0, 0]}),
+        )],
+    };
+    doc.add_scene(still("A", 40), 10_000);
+    let scene = still("B", 200);
+    let id = doc.insert_scene(scene.clone());
+    let mut held = Held::default();
+    player.play(doc.clone(), vec![])?;
+    let wait = |ready: fn(&pixel_show::playback::Snapshot) -> bool| {
+        let start = std::time::Instant::now();
+        loop {
+            let current = player.status();
+            if ready(&current) {
+                return current;
+            }
+            assert!(start.elapsed() < Duration::from_secs(3), "{current:?}");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
+    let original = wait(|s| s.frame[0][0] == 40);
+    assert!(held.show_with_transition(
+        &player,
+        original.playback_id,
+        Request {
+            id: Some(id),
+            scene
+        },
+        restored.studio_transition,
+    ));
+    wait(|s| s.live_scene && s.frame[0][0] == 200 && s.frame.last().unwrap()[0] == 40);
+    wait(|s| s.live_scene && s.frame.iter().all(|pixel| pixel[0] == 200));
+    assert!(!doc.playlist().transition.active());
+    held.stop();
+    wait(|s| !s.live_scene && s.frame[0][0] == 40);
+    Ok(())
+}
+
 impl Output for Panel {
     fn send(&mut self, frame: &WireFrame) -> Result<(), String> {
         self.frames

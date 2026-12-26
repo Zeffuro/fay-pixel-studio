@@ -58,7 +58,12 @@ impl Palette {
         }
         add("actions-menu", "history-title", Command::History);
         add("actions-menu", "diagnostics-title", Command::Diagnostics);
-        for tab in [Tab::Assets, Tab::Broadcast] {
+        for tab in [
+            Tab::Assets,
+            Tab::Broadcast,
+            Tab::OutputInspector,
+            Tab::Preflight,
+        ] {
             add("actions-menu", tab.key(), Command::Tab(tab));
         }
         add("project-menu", "settings", Command::Settings);

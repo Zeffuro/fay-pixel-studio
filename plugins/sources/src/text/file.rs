@@ -69,6 +69,10 @@ fn poll() {
     }
 }
 
+pub fn read_text_file(raw: &str) -> Result<String> {
+    Ok(read(&local_path(raw)?)?)
+}
+
 fn local_path(raw: &str) -> Result<PathBuf> {
     ensure!(
         !raw.replace('\\', "/").starts_with("//") && !raw.contains('\0'),

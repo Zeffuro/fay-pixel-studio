@@ -410,6 +410,7 @@ impl Job {
                             matches!(timing, pixel_outputs::SlotClock::Starting { .. });
                         state.snapshot.starting_slot = state.snapshot.uploading;
                         state.snapshot.event = None;
+                        state.snapshot.event_origin = None;
                     }
                 } else if let Some(program) = program {
                     output

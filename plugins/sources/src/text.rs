@@ -10,6 +10,7 @@ use std::sync::LazyLock;
 pub(crate) mod calendar;
 mod dynamic;
 mod file;
+pub use file::read_text_file;
 mod inline;
 mod layout;
 mod motion;

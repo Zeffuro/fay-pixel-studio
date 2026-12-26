@@ -18,6 +18,8 @@ type Restore = JoinHandle<Result<(usize, crate::social::Options)>>;
 #[cfg(test)]
 mod tests;
 
+mod review;
+
 struct Loaded {
     scope: Scope,
     doc: Project,
@@ -39,6 +41,7 @@ pub(super) struct Dialog {
     password: Secret,
     confirm: Secret,
     error: String,
+    review: Option<Box<Loaded>>,
     job: Option<JoinHandle<Result<Option<Loaded>>>>,
     restore: Option<Restore>,
 }
@@ -144,14 +147,19 @@ impl Dialog {
     fn importing(&mut self, ui: &mut Ui, editor: &Editor) -> bool {
         let t = |k| editor.lang.t(k);
         ui.label(t("pack-warning"));
+        if let Some(loaded) = &self.review {
+            loaded.review(ui, editor);
+        } else {
+            if self.protected {
+                ui.checkbox(&mut self.accounts, t("pack-restore"));
+            }
+            return true;
+        }
         ui.radio_value(&mut self.merge, false, t("pack-recover"));
         ui.add_enabled_ui(editor.profiles.managed, |ui| {
             ui.radio_value(&mut self.merge, true, t("pack-merge"))
                 .on_hover_text(t("pack-merge-hint"));
         });
-        if self.protected {
-            ui.checkbox(&mut self.accounts, t("pack-restore"));
-        }
         if self.merge {
             ui.weak(t("pack-merge-hint"));
             return editor.profiles.managed && editor.pixels.is_none() && !editor.video.busy();
@@ -271,17 +279,14 @@ impl Dialog {
         Ok(())
     }
 
-    fn finish(&mut self, editor: &mut Editor, loaded: Option<Loaded>) -> Result<()> {
-        let Some(Loaded {
+    fn finish(&mut self, editor: &mut Editor, loaded: Loaded) -> Result<()> {
+        let Loaded {
             scope,
             doc,
             assets,
             logins,
-        }) = loaded
-        else {
-            editor.message = editor.lang.t("pack-saved");
-            return Ok(());
-        };
+        } = loaded;
+        editor.profiles.check_catalog()?;
         if self.merge {
             ensure!(
                 editor.profiles.managed && editor.pixels.is_none() && !editor.video.busy(),
@@ -357,14 +362,18 @@ impl Editor {
             let result = task
                 .join()
                 .unwrap_or_else(|_| anyhow::bail!("Transfer interrupted"));
-            match result.and_then(|out| dialog.finish(self, out)) {
-                Ok(()) if dialog.restore.is_none() => return true,
-                Ok(()) => {}
+            match result {
+                Ok(Some(loaded)) => dialog.review = Some(Box::new(loaded)),
+                Ok(None) => {
+                    self.message = self.lang.t("pack-saved");
+                    return true;
+                }
                 Err(err) => dialog.error = format!("{err:#}"),
             }
         }
         let importing = dialog.path.is_some();
         let t = |k| self.lang.t(k);
+        let mut accept = false;
         let response = egui::Modal::new("profile-transfer".into()).show(ui.ctx(), |ui| {
             ui.set_width((ui.ctx().content_rect().width() - 60.).clamp(240., 475.));
             ui.spacing_mut().item_spacing.y = 7.;
@@ -392,7 +401,9 @@ impl Editor {
                     } else {
                         dialog.sharing(ui, &self.lang, &self.doc)
                     };
-                    valid &= dialog.passwords(ui, &self.lang);
+                    if dialog.review.is_none() {
+                        valid &= dialog.passwords(ui, &self.lang);
+                    }
                     if !dialog.error.is_empty() {
                         ui.colored_label(ui.visuals().error_fg_color, &dialog.error);
                     }
@@ -404,6 +415,8 @@ impl Editor {
                         valid,
                         egui::Button::new(t(if !importing {
                             "pack-save"
+                        } else if dialog.review.is_none() {
+                            "preview"
                         } else if dialog.merge {
                             "pack-merge"
                         } else {
@@ -414,13 +427,22 @@ impl Editor {
                     .clicked()
                 {
                     dialog.error.clear();
-                    if let Err(e) = dialog.begin(self) {
-                        dialog.error = format!("{e:#}");
-                    }
+                    accept = true;
                 }
                 close = ui.button(t("cancel")).clicked();
             });
         });
+        if accept {
+            if let Some(loaded) = dialog.review.take() {
+                match dialog.finish(self, *loaded) {
+                    Ok(()) if dialog.restore.is_none() => return true,
+                    Ok(()) => {}
+                    Err(err) => dialog.error = format!("{err:#}"),
+                }
+            } else if let Err(e) = dialog.begin(self) {
+                dialog.error = format!("{e:#}");
+            }
+        }
         if dialog.job.is_some() || dialog.restore.is_some() || (!close && !response.should_close())
         {
             self.profiles.transfer = Some(dialog);

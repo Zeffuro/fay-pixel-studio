@@ -265,6 +265,8 @@ impl Editor {
         self.profiles.managed = managed;
         self.preview.clear();
         self.broadcast.reset_automation();
+        self.preflight = Default::default();
+        self.insights = Default::default();
         self.doc = project;
         if self.imported_from.is_some() {
             crate::schedule::disarm(&mut self.doc);

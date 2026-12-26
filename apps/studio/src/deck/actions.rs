@@ -97,6 +97,9 @@ impl Editor {
             .iter()
             .find(|(id, _)| *id == command.action)
             .map(|(_, key)| (*key, success));
+        if let Some((key, true)) = self.deck.last {
+            self.insights.remote("deck-title", key);
+        }
         if let Some(reply) = reply {
             let _ = reply.try_send(success);
         }

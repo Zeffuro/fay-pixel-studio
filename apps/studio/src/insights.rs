@@ -5,6 +5,7 @@ use pixel_show::playback::{
     history::{Decision, Entry},
 };
 use std::time::{Duration, Instant};
+mod output;
 mod quality;
 
 #[derive(Default)]
@@ -15,6 +16,7 @@ pub(super) struct Windows {
     skipped: bool,
     rate: Rate,
     quality: quality::History,
+    control: Option<output::Control>,
 }
 
 impl Editor {
@@ -116,14 +118,14 @@ impl Editor {
 }
 
 fn event_name(lang: &I18n, row: &Entry) -> String {
-    if row.source == "football" {
-        format!("{} · {}", lang.t("football"), lang.t(row.kind))
+    origin_name(lang, row.source, row.kind)
+}
+
+fn origin_name(lang: &I18n, source: &str, kind: &str) -> String {
+    if source == "football" {
+        format!("{} · {}", lang.t("football"), lang.t(kind))
     } else {
-        format!(
-            "{} · {}",
-            row.source,
-            lang.t(&format!("stream-{}", row.kind))
-        )
+        format!("{} · {}", source, lang.t(&format!("stream-{kind}")))
     }
 }
 
@@ -205,25 +207,7 @@ fn diagnostics(
         ui.weak(t("diagnostics-idle"));
         return;
     }
-    let mode = if s.blanked {
-        "tray-blanked"
-    } else if s.paused {
-        "tray-paused"
-    } else if s.uploading {
-        "uploading"
-    } else if s.recalled_slot.is_some() {
-        "slot-playing"
-    } else if s.slots_active {
-        "slots-active"
-    } else if s.native_text {
-        "native-playing"
-    } else if s.native_program {
-        "program-playing"
-    } else if s.native && !s.live_frames {
-        "slot-temporary"
-    } else {
-        "scene-frames"
-    };
+    let mode = output::delivery(s);
     ui.horizontal_wrapped(|ui| {
         ui.strong(t(mode));
         if let Some(slot) = s.recalled_slot

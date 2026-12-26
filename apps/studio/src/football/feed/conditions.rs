@@ -67,6 +67,34 @@ impl Rule {
 }
 
 impl Options {
+    pub(crate) fn player_checks(&self) -> impl Iterator<Item = PlayerCheck<'_>> {
+        self.conditions
+            .iter()
+            .take(LIMIT)
+            .enumerate()
+            .filter_map(|(i, rule)| {
+                if !rule.enabled {
+                    return None;
+                }
+                let player = rule.player.trim();
+                let earlier = self.conditions[..i]
+                    .iter()
+                    .position(|other| other.matches(rule.trigger, player, player));
+                let active = match rule.trigger {
+                    Trigger::Goal => self.goals,
+                    Trigger::Red => self.commentary.enabled.contains("red"),
+                    Trigger::Yellow => self.commentary.enabled.contains("yellow"),
+                };
+                Some(PlayerCheck {
+                    index: i + 1,
+                    trigger: rule.trigger.label(),
+                    active,
+                    earlier: earlier.map(|n| n + 1),
+                    scene: rule.scene.as_ref().filter(|_| !player.is_empty()),
+                })
+            })
+    }
+
     pub(super) fn conditional_scene(&self, notice: &Notice) -> Option<Interrupt> {
         let play = notice.detail.as_ref()?;
         let trigger = match (notice.event, play.kind) {
@@ -201,6 +229,14 @@ impl Options {
             }
         });
     }
+}
+
+pub(crate) struct PlayerCheck<'a> {
+    pub index: usize,
+    pub trigger: &'static str,
+    pub active: bool,
+    pub earlier: Option<usize>,
+    pub scene: Option<&'a Scene>,
 }
 
 #[cfg(test)]

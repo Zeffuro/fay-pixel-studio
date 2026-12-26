@@ -64,9 +64,10 @@ impl Editor {
             .on_disabled_hover_text(self.lang.t("quick-busy"))
             .clicked()
         {
-            self.show_selected();
+            self.take_selected(self.settings.defaults.studio_transition);
             self.output = false;
         }
+        self.studio_transition(ui);
     }
 
     pub fn scene_actions(&mut self, ui: &mut Ui) {

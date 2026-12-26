@@ -20,6 +20,7 @@ pub(crate) use window::Destination;
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EditorDefaults {
+    pub hotkeys: crate::hotkeys::Options,
     pub updates: crate::updates::Options,
     pub monitor: bool,
     pub monitor_top: bool,
@@ -30,6 +31,7 @@ pub struct EditorDefaults {
     pub show_pending: bool,
     pub scene_canvas: bool,
     pub studio_mode: bool,
+    pub studio_transition: pixel_core::Transition,
     pub obs_source: bool,
     pub bounds: bool,
     pub preview_fps: u32,
@@ -43,6 +45,7 @@ pub struct EditorDefaults {
     board: board::Presets,
     widget_opacity: std::collections::BTreeMap<String, u8>,
     pub social: crate::social::Options,
+    pub music: crate::music::Source,
     pub weather: crate::weather::Options,
     pub public_chat: String,
     pub scale_percent: u32,
@@ -55,6 +58,7 @@ impl Default for EditorDefaults {
     fn default() -> Self {
         Self {
             preview_fps: 25,
+            hotkeys: Default::default(),
             asset_favorites: Default::default(),
             updates: Default::default(),
             monitor: true,
@@ -66,6 +70,7 @@ impl Default for EditorDefaults {
             show_pending: false,
             scene_canvas: true,
             studio_mode: false,
+            studio_transition: Default::default(),
             obs_source: false,
             bounds: true,
             smooth_repaint: false,
@@ -77,6 +82,7 @@ impl Default for EditorDefaults {
             board: Default::default(),
             widget_opacity: Default::default(),
             social: Default::default(),
+            music: Default::default(),
             weather: Default::default(),
             public_chat: String::new(),
             scale_percent: 100,
@@ -93,6 +99,7 @@ impl EditorDefaults {
     }
 
     pub fn normalize(&mut self) {
+        self.studio_transition.duration_ms = self.studio_transition.duration_ms.clamp(50, 10_000);
         self.preview_fps = self.preview_fps.clamp(5, 60);
         self.cue_ms = self.cue_ms.clamp(100, 3_600_000);
         self.scale_percent = self.scale_percent.clamp(80, 150);
@@ -101,6 +108,7 @@ impl EditorDefaults {
 
 #[derive(Default)]
 pub struct Settings {
+    pub hotkeys: crate::hotkeys::Shortcuts,
     pub board: Option<&'static str>,
     widgets: board::Widgets,
     style_picker: styles::Picker,
@@ -189,6 +197,13 @@ impl Editor {
     }
 
     fn setting_row(&mut self, ui: &mut Ui, prefs: &mut Preferences, setting: Setting) {
+        if setting == Setting::Hotkeys {
+            self.settings.dirty |=
+                self.settings
+                    .hotkeys
+                    .ui(ui, &self.lang, &mut self.settings.defaults.hotkeys);
+            return;
+        }
         #[cfg(windows)]
         if setting == Setting::SignIn {
             self.settings
@@ -426,6 +441,7 @@ impl Editor {
             Setting::Light => ui.add(egui::Slider::new(&mut spacing.light, 50..=250).suffix("%")),
             Setting::Autoplay => return startup_toggle(|s| &mut s.autoplay),
             Setting::Updates
+            | Setting::Hotkeys
             | Setting::Priorities
             | Setting::Deck
             | Setting::TextDefaults

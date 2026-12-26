@@ -15,13 +15,16 @@ mod editing;
 mod editor;
 mod football;
 mod held;
+mod hotkeys;
 mod i18n;
 mod insights;
 mod inspector;
 mod local_http;
 mod media;
+mod music;
 mod pixels;
 mod placement;
+mod preflight;
 mod preview;
 mod profiles;
 mod quick_text;
@@ -123,6 +126,7 @@ struct Editor {
     palette: Option<commands::Palette>,
     copied_transform: Option<editing::layer::Geometry>,
     insights: insights::Windows,
+    preflight: preflight::Preflight,
     assets: assets::Browser,
     broadcast: broadcast::Broadcast,
     updates: updates::Updates,
@@ -170,6 +174,7 @@ struct Editor {
     stream: stream::Alerts,
     social: social::Social,
     counters: pixel_sources::Counters,
+    music: music::Music,
     weather: weather::Weather,
     output: bool,
     grid: bool,
@@ -198,6 +203,7 @@ impl Studio {
         }
         let counters = pixel_sources::Counters::default();
         counters.register(&mut registry)?;
+        let music = music::Music::new(&mut registry)?;
         let weather = weather::Weather::new(&mut registry, &prefs.editor.weather)?;
         let mut stream = stream::Alerts::new(prefs.stream.clone());
         stream.restore_chat(&prefs.editor.public_chat);
@@ -226,6 +232,7 @@ impl Studio {
             palette: None,
             copied_transform: None,
             insights: Default::default(),
+            preflight: Default::default(),
             assets: Default::default(),
             broadcast: Default::default(),
             scheduler: Default::default(),
@@ -279,6 +286,7 @@ impl Studio {
             stream,
             social: Default::default(),
             counters,
+            music,
             weather,
             registry,
             output: false,
@@ -347,6 +355,12 @@ impl Studio {
             Err(_) => {}
         }
         let mut tray = tray::Tray::new(cc, &icon, &editor.lang);
+        if editor.profiles.owns_lock() {
+            editor
+                .settings
+                .hotkeys
+                .start(&cc.egui_ctx, &editor.settings.defaults.hotkeys);
+        }
         editor.settings.tray_available = tray.available();
         editor.refresh_playback();
         tray.sync(&cc.egui_ctx, &editor, true);
@@ -404,6 +418,7 @@ impl eframe::App for Studio {
         e.tick_schedule(ctx);
         e.poll_stream(ctx);
         e.poll_weather(ctx);
+        e.poll_music(ctx);
         e.poll_archive(ctx);
         e.poll_social(ctx);
         e.audio.poll(ctx, &e.snapshot);
@@ -548,6 +563,7 @@ impl eframe::App for Studio {
     }
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.editor.settings.hotkeys.stop();
         self.editor.deck = Default::default();
         self.editor
             .player

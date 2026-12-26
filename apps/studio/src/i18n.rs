@@ -23,7 +23,7 @@ pub enum Language {
 }
 
 type Bundle = FluentBundle<FluentResource>;
-type Sources = [&'static str; 23];
+type Sources = [&'static str; 24];
 
 macro_rules! catalog {
     ($locale:literal, $id:ident) => {
@@ -32,6 +32,7 @@ macro_rules! catalog {
             include_str!(concat!("../locales/", $locale, "/art.ftl")),
             include_str!(concat!("../locales/", $locale, "/archive.ftl")),
             include_str!(concat!("../locales/", $locale, "/diagnostics.ftl")),
+            include_str!(concat!("../locales/", $locale, "/operations.ftl")),
             include_str!(concat!("../locales/", $locale, "/navigation.ftl")),
             include_str!(concat!("../locales/", $locale, "/broadcast.ftl")),
             include_str!(concat!("../locales/", $locale, "/matchday.ftl")),

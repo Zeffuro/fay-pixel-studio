@@ -133,12 +133,18 @@ impl Editor {
                 ui.separator();
                 self.take_button(ui);
             }
-            ui.checkbox(&mut self.grid, self.lang.t("grid"));
             let spacing = &mut self.preview.leds.spacing;
+            if spacing.enabled && ui.available_size_before_wrap().x < 490. {
+                ui.end_row();
+            }
+            ui.checkbox(&mut self.grid, self.lang.t("grid"));
             ui.checkbox(&mut spacing.enabled, self.lang.t("gaps"));
             if spacing.enabled {
                 ui.spacing_mut().slider_width = 72.;
                 ui.add(egui::Slider::new(&mut spacing.gap, 10..=75).suffix("%"));
+                if ui.available_size_before_wrap().x < 230. {
+                    ui.end_row();
+                }
                 ui.label(self.lang.t("preview-light"));
                 ui.add(egui::Slider::new(&mut spacing.light, 50..=250).suffix("%"))
                     .on_hover_text(self.lang.t("preview-light-hint"));
@@ -504,6 +510,17 @@ pub struct Timeline {
 }
 
 impl Timeline {
+    pub(crate) fn next_cue(&self, index: usize) -> Option<&str> {
+        let next = index.checked_add(1)?;
+        let looped = self.captured_program()?.playlist().looped;
+        let index = if next == self.items.len() && looped {
+            0
+        } else {
+            next
+        };
+        self.items.get(index).map(|(name, _)| name.as_str())
+    }
+
     pub(crate) fn captured_program(&self) -> Option<&Project> {
         self.captured.as_deref()
     }
@@ -621,6 +638,29 @@ fn layer_names_preserve_stored_slots_but_source_edits_invalidate_them() {
         "Hi"
     );
     assert_eq!(list.stored_slot(&doc, &id, &[4], None), None);
+}
+
+#[test]
+fn next_cue_uses_the_playing_copy_and_wraps_only_in_a_loop() {
+    let mut doc = Project::default();
+    for name in ["First", "Second"] {
+        doc.add_scene(
+            Scene {
+                name: name.into(),
+                layers: vec![],
+            },
+            8000,
+        );
+    }
+    doc.playlist_mut().looped = false;
+    let once = Timeline::new(&doc);
+    doc.playlist_mut().looped = true;
+    let looping = Timeline::new(&doc);
+    doc.playlist_mut().items.reverse();
+    assert_eq!(once.next_cue(0), Some("Second"));
+    assert_eq!(once.next_cue(1), None);
+    assert_eq!(looping.next_cue(1), Some("First"));
+    assert_eq!(looping.next_cue(usize::MAX), None);
 }
 
 #[test]

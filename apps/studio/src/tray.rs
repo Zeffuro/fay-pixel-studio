@@ -1,3 +1,4 @@
+use crate::hotkeys::{Control, Presses};
 use crate::i18n::{I18n, Language};
 use eframe::egui::{Context, IconData, ViewportCommand, ViewportId};
 use std::{
@@ -31,6 +32,12 @@ enum Action {
     Blank,
     Resume,
     Quit,
+}
+
+#[derive(Debug, PartialEq)]
+enum Input {
+    Tray(Action),
+    Shortcut(Control),
 }
 
 struct Events {
@@ -112,12 +119,25 @@ impl Tray {
         }
     }
 
+    fn input(&mut self, ctx: &Context, presses: Presses) -> Option<Input> {
+        if presses.show {
+            self.show();
+        }
+        match (self.update(ctx), presses.command) {
+            (None | Some(Action::Show), Some(control)) => Some(Input::Shortcut(control)),
+            (action, _) => action.map(Input::Tray),
+        }
+    }
+
     pub fn poll(&mut self, ctx: &Context, editor: &mut crate::Editor) -> bool {
-        let action = self.update(ctx);
-        let quit = action == Some(Action::Quit);
-        let clicked = action.is_some();
-        if let Some(action) = action {
-            editor.tray_action(action);
+        let input = self.input(ctx, editor.settings.hotkeys.take());
+        let quit = input == Some(Input::Tray(Action::Quit));
+        let clicked = input.is_some();
+        if let Some(input) = input {
+            match input {
+                Input::Tray(action) => editor.tray_action(action, "output-tray"),
+                Input::Shortcut(control) => editor.shortcut_action(control),
+            }
             editor.refresh_playback();
             ctx.request_repaint();
         }
@@ -319,6 +339,45 @@ mod tests {
             ViewportCommand::Focus,
         ]));
         assert!(tray.update(&ctx).is_none());
+    }
+
+    #[test]
+    fn focus_from_either_source_preserves_a_stop_and_quit_keeps_priority() {
+        let (ctx, mut tray) = headless();
+        for show in [false, true] {
+            if !show {
+                tray.show();
+            }
+            let mut input = None;
+            let output = ctx.run_ui(Default::default(), |_| {
+                input = tray.input(
+                    &ctx,
+                    Presses {
+                        show,
+                        command: Some(Control::Stop),
+                    },
+                );
+            });
+            assert_eq!(input, Some(Input::Shortcut(Control::Stop)));
+            assert!(
+                output.viewport_output[&ViewportId::ROOT]
+                    .commands
+                    .contains(&ViewportCommand::Focus)
+            );
+            assert_eq!(tray.input(&ctx, Presses::default()), None);
+        }
+        tray.events.send(Action::Quit);
+        assert_eq!(
+            tray.input(
+                &ctx,
+                Presses {
+                    show: true,
+                    command: Some(Control::Resume)
+                }
+            ),
+            Some(Input::Tray(Action::Quit))
+        );
+        assert_eq!(tray.input(&ctx, Presses::default()), None);
     }
 
     #[test]

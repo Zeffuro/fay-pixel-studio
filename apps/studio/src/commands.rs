@@ -151,7 +151,7 @@ impl Editor {
                     Tab::Drawing => self.open_drawing(),
                     _ => {}
                 }
-                self.focus = Some(tab);
+                self.open_tool(tab);
             }
             Command::Football(page) => self.open_football(page),
             Command::PlayerHistory => self.open_player_history(),

@@ -1,4 +1,5 @@
 mod bluetooth;
+mod calibration;
 mod controls;
 #[cfg(test)]
 mod encoding;
@@ -35,6 +36,7 @@ enum Insert {
 
 #[derive(Default)]
 pub struct DevicesUi {
+    calibration: Option<calibration::Guide>,
     setup: Option<setup::Wizard>,
     devices: Devices,
     scan: Option<JoinHandle<Result<Devices>>>,
@@ -56,6 +58,13 @@ pub struct DevicesUi {
 }
 
 impl DevicesUi {
+    pub(crate) fn connected_at(&self, route: usize) -> Option<&pixel_outputs::Panel> {
+        self.connections
+            .iter()
+            .find(|c| self.live && c.route == route)
+            .map(|c| &c.panel)
+    }
+
     pub(crate) fn setup_open(&self) -> bool {
         self.setup.is_some()
     }
@@ -125,7 +134,7 @@ fn open(
     };
     let mut outputs: Vec<Box<dyn Output>> = Vec::new();
     let mut connections = Vec::new();
-    for panel in wall.panels() {
+    for (route, panel) in wall.panels().iter().enumerate() {
         ensure!(!cancelled.load(Ordering::Acquire), "Cancelled");
         if panel.address.trim().is_empty() {
             outputs.push(Box::new(VirtualOutput::default()));
@@ -156,7 +165,8 @@ fn open(
                 "Panel dimensions do not match the selected display"
             );
             connections.push(Connection {
-                slot: panel.slot,
+                route,
+                panel: panel.clone(),
                 info,
                 writes: display.writes(),
                 handoff: display.handoff(),
@@ -511,6 +521,7 @@ impl Editor {
         if ui.button(self.lang.t("diagnostics-title")).clicked() {
             self.open_diagnostics();
         }
+        self.calibration_ui(ui);
         let old = self.devices.startup.clone();
         let mut start = false;
         let t = |key| self.lang.t(key);

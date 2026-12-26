@@ -3,14 +3,23 @@ use anyhow::{Context, Result, ensure};
 use eframe::egui::{self, Ui};
 use pixel_show::{Project, atomic_write};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 mod accounts;
 mod autosave;
+mod backups;
 mod encrypted;
 mod package;
 mod removal;
 mod transfer;
+
+fn save_new(doc: &Project, path: &Path) -> Result<()> {
+    let dir = path.parent().context("Missing project directory")?;
+    let temp = tempfile::NamedTempFile::new_in(dir)?.into_temp_path();
+    doc.save(&temp)?;
+    temp.persist_noclobber(path)?;
+    Ok(())
+}
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct Catalog {
@@ -19,6 +28,8 @@ struct Catalog {
     ids: Vec<usize>,
     #[serde(default)]
     blank_default: bool,
+    #[serde(default)]
+    backups_disabled: bool,
 }
 
 impl Default for Catalog {
@@ -28,6 +39,7 @@ impl Default for Catalog {
             names: vec!["Default".into()],
             ids: vec![0],
             blank_default: true,
+            backups_disabled: false,
         }
     }
 }
@@ -50,13 +62,15 @@ pub struct Profiles {
     autosave: autosave::Autosave,
     dialog: Option<Action>,
     transfer: Option<transfer::Dialog>,
+    backups: Option<backups::Dialog>,
+    backup_error: Option<String>,
     sample: bool,
     name: String,
 }
 
 impl Profiles {
     pub(crate) fn editing(&self) -> bool {
-        self.dialog.is_some() || self.transfer.is_some()
+        self.dialog.is_some() || self.transfer.is_some() || self.backups.is_some()
     }
 
     pub fn obs_path(&self) -> Option<PathBuf> {
@@ -160,6 +174,17 @@ impl Profiles {
             .join(format!("{id}.pixelproject")))
     }
 
+    fn check_catalog(&self) -> Result<()> {
+        ensure!(self.owns_lock(), "Profiles unavailable");
+        let root = self.root.as_ref().context("Profiles unavailable")?;
+        ensure!(
+            root.join("profiles.json").is_file()
+                && Self::read(root.clone())?.catalog == self.catalog,
+            "Profile list changed"
+        );
+        Ok(())
+    }
+
     fn commit(&mut self, next: Catalog) -> Result<()> {
         let root = self.root.as_ref().context("Profiles unavailable")?;
         std::fs::create_dir_all(root)?;
@@ -189,12 +214,6 @@ impl Profiles {
         self.read_project(self.catalog.active, startup)
     }
 
-    pub fn save(&self, doc: &Project) -> Result<()> {
-        let path = self.path(self.catalog.ids[self.catalog.active])?;
-        std::fs::create_dir_all(path.parent().unwrap())?;
-        doc.save(&path)
-    }
-
     fn create(&mut self, name: String, doc: &Project) -> Result<()> {
         self.add_profile(name, doc, true)
     }
@@ -219,7 +238,7 @@ impl Profiles {
             "Profile list too large"
         );
         std::fs::create_dir_all(path.parent().unwrap())?;
-        doc.save(&path)?;
+        save_new(doc, &path)?;
         if let Err(error) = self.commit(next) {
             std::fs::remove_file(&path).context("Failed to undo profile creation")?;
             return Err(error);
@@ -320,11 +339,12 @@ impl Editor {
                 }
             }
             ui.separator();
+            p.backup_menu(ui, &self.lang);
             if ui.button(self.lang.t("pack-export")).clicked() {
                 p.transfer = Some(transfer::Dialog::export(&self.doc, current.as_deref()));
                 ui.close();
             }
-            if ui.button(self.lang.t("pack-import")).clicked() {
+            if ui.button(self.lang.t("template-import")).clicked() {
                 ui.close();
                 if let Some(path) = rfd::FileDialog::new()
                     .add_filter(self.lang.t("pack-ext"), &["faypack"])
@@ -337,7 +357,7 @@ impl Editor {
     }
 
     pub fn profile_dialog(&mut self, ui: &mut Ui) {
-        if self.package_dialog(ui) {
+        if self.package_dialog(ui) || self.backup_dialog(ui) {
             return;
         }
         let p = &mut self.profiles;

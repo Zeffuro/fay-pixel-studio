@@ -8,7 +8,7 @@ use std::sync::{Arc, Weak, atomic::Ordering};
 use std::time::{Duration, Instant};
 
 enum Showing {
-    Timed(Pending, u64, u64),
+    Timed(Box<Pending>, u64, u64),
     Scheduled(Arc<Interrupt>),
     Live(Arc<Scene>),
 }
@@ -63,6 +63,7 @@ impl Job {
         let mut live_position = None;
         let mut displayed_cue = Weak::new();
         loop {
+            let mut transition = pixel_core::Transition::default();
             let showing = {
                 let mut state = self.hold_blank(shared, snapshot, &mut output)?;
                 if !state.can_show(self.id) {
@@ -71,11 +72,16 @@ impl Job {
                 state.expire_events();
                 if let Some(next) = state.next_event() {
                     let source_generation = next.source.load(Ordering::Relaxed);
-                    Showing::Timed(next, state.event_generation, source_generation)
+                    Showing::Timed(Box::new(next), state.event_generation, source_generation)
                 } else if let Some((cue, _)) = state.schedule.front() {
                     Showing::Scheduled(cue.clone())
                 } else if let Some(scene) = &state.live {
-                    Showing::Live(scene.clone())
+                    let scene = scene.clone();
+                    let requested = std::mem::take(&mut state.live_transition);
+                    if !snapshot.blanked && (snapshot.event.is_none() || snapshot.live_scene) {
+                        transition = requested;
+                    }
+                    Showing::Live(scene)
                 } else {
                     return Ok(recall);
                 }
@@ -184,7 +190,7 @@ impl Job {
             };
             let duration = duration_ms.map_or(Duration::MAX, Duration::from_millis);
             let upload = crate::playback::clips::Upload::new(&scene, &clip);
-            let live = slot.is_none()
+            let render_live = slot.is_none()
                 && text.is_none()
                 && program.is_none()
                 && matches!(&output, EventOutput::Native(panel, _)
@@ -195,17 +201,29 @@ impl Job {
             let mut start = Instant::now();
             let mut first = true;
             let mut last_frame = None;
+            let mut from = transition.active().then(|| snapshot.frame.clone());
+            let blend_time = Duration::from_millis(transition.duration_ms.min(10_000));
             loop {
-                let elapsed = if first {
+                // Blend into frame zero, then start normal playback, including native programs.
+                let age = start.elapsed();
+                if from.is_some() && age >= blend_time {
+                    from = None;
+                    first = true;
+                    last_frame = None;
+                }
+                let blending = from.is_some();
+                let live = render_live || (blending && matches!(output, EventOutput::Native(..)));
+                let elapsed = if first || blending {
                     position
                 } else {
-                    position + start.elapsed()
+                    position + age
                 };
                 if elapsed >= duration {
                     break;
                 }
                 if !first
                     && live
+                    && !blending
                     && scene.smooth_frames()
                     && let EventOutput::Native(panel, _) = &output
                 {
@@ -220,8 +238,16 @@ impl Job {
                     }
                 }
                 let mut frames = Vec::new();
-                let frame = if first || animated {
+                let frame = if first || animated || blending {
                     scene.render(elapsed.as_millis() as u64, &mut canvas);
+                    if let Some(previous) = &from {
+                        transition.apply(
+                            age.as_millis() as u64,
+                            self.wall.size().0,
+                            previous,
+                            &mut canvas.rgb,
+                        );
+                    }
                     if live
                         || matches!(&output, EventOutput::Stream(outputs) if !outputs.is_empty())
                     {
@@ -256,6 +282,10 @@ impl Job {
                 snapshot.event_elapsed_ms = elapsed.as_millis() as u64;
                 if first {
                     snapshot.event = Some(source.name.clone());
+                    snapshot.event_origin = match &showing {
+                        Showing::Timed(p, ..) => p.origin(),
+                        _ => None,
+                    };
                     snapshot.blanked = false;
                     snapshot.paused = false;
                     snapshot.event_duration_ms = duration_ms.unwrap_or_default();
@@ -273,21 +303,22 @@ impl Job {
                     }
                     snapshot.slots_active = false;
                     snapshot.recalled_slot = None;
-                    snapshot.native_text = text.is_some();
-                    snapshot.native_program = program.is_some();
+                    snapshot.native_text = !blending && text.is_some();
+                    snapshot.native_program = !blending && program.is_some();
                     snapshot.live_frames = live;
                 }
                 if state.standalone && snapshot.live_scene {
                     snapshot.scene.clone_from(&source.name);
                     snapshot.elapsed_ms = elapsed.as_millis() as u64;
                 }
-                let update = if first {
+                let update = if first || blending {
                     None
                 } else {
                     rhythm.changed(&self.wall, &scene)
                 };
                 let changed = live && !frames.is_empty() && last_frame.as_ref() != frames.first();
-                if (first || update.is_some() || changed)
+                if !(first && blending)
+                    && (first || update.is_some() || changed)
                     && let EventOutput::Native(panel, touched) = &mut output
                 {
                     **touched = true;
@@ -310,7 +341,9 @@ impl Job {
                                 .map_err(crate::playback::OutputFailure)
                                 .context("Event recall")?;
                             snapshot.recalled_slot = Some(slot);
-                        } else if let Some(program) = update.as_ref().or(program.as_ref()) {
+                        } else if !blending
+                            && let Some(program) = update.as_ref().or(program.as_ref())
+                        {
                             panel
                                 .send_program(program)
                                 .map_err(crate::playback::OutputFailure)
@@ -320,7 +353,9 @@ impl Job {
                             let sent_at = Instant::now();
                             panel
                                 .send_live(
-                                    last_frame.as_ref().filter(|_| scene.smooth_frames()),
+                                    last_frame
+                                        .as_ref()
+                                        .filter(|_| !blending && scene.smooth_frames()),
                                     &frames[0],
                                 )
                                 .map_err(crate::playback::OutputFailure)
@@ -369,7 +404,7 @@ impl Job {
                         break;
                     }
                 }
-                if first {
+                if first && !blending {
                     start = Instant::now();
                 }
                 if let EventOutput::Stream(outputs) = &output {
@@ -377,7 +412,9 @@ impl Job {
                         if first {
                             route.invalidate();
                         }
-                        if let Err(error) = route.offer_live(frame, scene.smooth_frames()) {
+                        if let Err(error) =
+                            route.offer_live(frame, !blending && scene.smooth_frames())
+                        {
                             snapshot.error.get_or_insert(error);
                         }
                     }
@@ -398,7 +435,11 @@ impl Job {
                 } else {
                     remaining
                 };
-                let wait = if live
+                let wait = if blending {
+                    (blend_time / 2)
+                        .min(Duration::from_millis(50))
+                        .min(blend_time.saturating_sub(start.elapsed()))
+                } else if live
                     && scene.smooth_frames()
                     && let EventOutput::Native(panel, _) = &output
                 {
@@ -408,7 +449,7 @@ impl Job {
                 };
                 drop(shared.wake.wait_timeout(state, wait).unwrap());
             }
-            let elapsed = if first {
+            let elapsed = if first || from.is_some() {
                 position
             } else {
                 position + start.elapsed()

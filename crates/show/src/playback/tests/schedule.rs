@@ -22,11 +22,13 @@ fn scheduled_batches_pause_for_alerts_and_resume_the_exact_cue_before_the_playli
     let alert = wait(&player, |s| s.event.as_deref() == Some("Event 230"));
     assert!(!alert.scheduled && !alert.live_scene);
     assert_eq!(alert.schedule_pending, 3);
+    assert_eq!(alert.interrupted_schedule, first.event);
     assert_eq!(alert.schedule_cue, first.schedule_cue);
     assert_eq!(alert.event_duration_ms, 900);
     assert_eq!(alert.elapsed_ms, first.elapsed_ms);
     let resumed = wait(&player, |s| s.scheduled);
     assert_eq!(resumed.event, first.event);
+    assert!(resumed.interrupted_schedule.is_none());
     assert_eq!(resumed.schedule_cue, first.schedule_cue);
     assert!(resumed.event_elapsed_ms >= first.event_elapsed_ms);
     assert!(resumed.event_elapsed_ms < first.event_elapsed_ms + 200);

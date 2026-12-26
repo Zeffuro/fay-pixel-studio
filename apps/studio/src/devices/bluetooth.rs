@@ -67,7 +67,8 @@ pub(super) fn rhythm_picker(ui: &mut Ui, lang: &I18n, prefs: &mut super::Startup
 }
 
 pub(super) struct Connection {
-    pub slot: u8,
+    pub route: usize,
+    pub panel: pixel_outputs::Panel,
     pub info: PanelInfo,
     pub writes: Writes,
     pub handoff: Option<pixel_bk_light::ble::Handoff>,
@@ -78,8 +79,13 @@ impl Connection {
         let t = |key| lang.t(key);
         let info = self.info;
         let writes = self.writes;
-        ui.push_id(("ble", self.slot), |ui| {
-            let label = format!("{} {}   0x{:02X}", t("device"), self.slot + 1, info.family);
+        ui.push_id(("ble", self.panel.slot), |ui| {
+            let label = format!(
+                "{} {}   0x{:02X}",
+                t("device"),
+                self.panel.slot + 1,
+                info.family
+            );
             ui.collapsing(label, |ui| {
                 if let Some(handoff) = &self.handoff {
                     let (lead, count) = handoff.timing();

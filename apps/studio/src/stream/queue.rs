@@ -14,6 +14,10 @@ impl Queued {
 }
 
 impl Alerts {
+    pub(crate) fn waiting_count(&self) -> usize {
+        self.pending.len()
+    }
+
     pub(super) fn receive_live(&mut self, e: Event, snapshot: &Snapshot, match_live: bool) {
         self.session.record(&e);
         if self.router.accept(&e) {

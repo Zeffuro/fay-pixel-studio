@@ -237,6 +237,13 @@ impl Registry {
     pub fn get(&self, id: &str) -> Option<&Descriptor> {
         self.descriptors.get(id)
     }
+    pub fn source_ids(&self) -> impl Iterator<Item = &'static str> {
+        self.descriptors
+            .keys()
+            .chain(self.factories.keys())
+            .copied()
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = &Descriptor> {
         self.descriptors.values()
     }

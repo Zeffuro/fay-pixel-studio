@@ -33,6 +33,10 @@ fn minute(t: chrono::NaiveDateTime) -> LocalMinute {
 }
 
 impl Runtime {
+    pub(crate) fn inhibited(&self) -> bool {
+        self.inhibited
+    }
+
     pub fn stop_waiting(&mut self) {
         self.waiting.clear();
     }

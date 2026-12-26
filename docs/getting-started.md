@@ -41,12 +41,18 @@ If switching is unavailable, check the message beside **Show Studio**. Resume pa
 
 The playback bar also has a blank display button. If a transfer is in progress, the panel may take a moment to go dark.
 
+### Global shortcuts
+
+In **Settings → General**, turn on **Global shortcuts** to assign keys to show Studio, switch scenes or playback mode, stop, blank or resume. Shortcuts take effect immediately, work while Studio is hidden and can change live output. Duplicate assignments disable both actions. If another app holds a shortcut, change the combination or release it and retry. Supported on Windows, macOS and X11.
+
 ### Find a command
 
 Press **Ctrl+K** (**Cmd+K** on macOS) and type a scene, playlist, plugin, setting or action. Use the arrow keys and Enter to choose a result, or Escape to close the search. Choosing a scene or playlist opens it for editing. The palette asks before refreshing external data or resetting session counters.
 
 ### Troubleshoot playback
 
+- **Actions → Output inspector** shows the current output, what started it, the next playlist cue and any waiting alerts. During a scheduled insert or alert, check the playlist cue underneath it. The last external command is shown separately. Click the preview to open Output.
+- **Actions → Preflight** checks linked files, scene and playlist references, OBS mappings, alert rules, schedule conflicts and display status. Click a section name to investigate a warning, then run the checks again after editing. For a missing file on an unlocked scene layer, choose **Relink…** and select the replacement media or UTF-8 text file. Studio checks local file availability and existing connections without playing media or connecting to a display.
 - **Actions → Event history** keeps the last 200 Football and Stream Alerts decisions in memory for this session. Search by source or reason, or use **Skipped only**. **Started** means Studio began playback. The history doesn't record message text or confirm what appeared on the panel.
 - **Actions → Display diagnostics** shows the output mode, saved slots and transfer errors. During live frame playback, compare completed sends per second, the duration and age of the last send, and dropped frames for each display. Studio can't measure the panel's internal animation speed or the time it takes the LEDs to respond.
 
@@ -72,7 +78,7 @@ To change an existing source, choose **Copy URL**, pick a style and replace the 
 
 In OBS, open **Tools → WebSocket Server Settings** and enable the server and authentication. In Studio’s **OBS Studio** dock, enter the port and password. **Remember password** saves the password in the system credential store after a successful connection. Disconnect to use **Forget password**.
 
-Assign scenes or playlists, then enable **Sync with OBS scenes**. Changes to the on-air scene switch Studio’s output even in **Studio Mode**. Previewing a scene in OBS has no effect.
+Assign scenes or playlists and choose **Dry run**. Select an OBS scene to check its destination, or leave **Program** selected to watch changes without switching the panel. Enable **Sync with OBS scenes** when ready. Changes to the on-air scene switch Studio’s output even in **Studio Mode**. Previewing a scene in OBS has no effect.
 
 Studio saves links locally by profile, OBS port, collection and scene ID. Scenes without IDs have temporary links. A fresh connection requires enabling sync again. An automatic reconnect to the same scenes resumes active sync without replaying missed changes. Sharing and sync work independently.
 
@@ -101,6 +107,8 @@ In **Settings**, search for **Output styles**. Save a named style, then choose w
 Under **Display mode**, choose **Manual scenes** to keep one scene on screen. Click another scene to switch immediately. **Timed playlist** plays scenes in order for their assigned durations. While the playlist runs, selecting a scene opens it for editing. **Show on display** switches to manual control. Returning to a saved loop restarts the interrupted cue from its slot.
 
 Turn on **Studio Mode** in the toolbar to edit the next scene while the current output continues in the corner monitor. Select a scene or use the scene arrows, edit it and click **Send to output**. The selected scene takes over until you return to the playlist or send another scene. Timed cues, events and explicit external controls stay active.
+
+Use the **Cut** menu beside **Send to output** to choose an immediate cut, fade, wipe or dissolve. Set the duration for animated transitions. Studio blends the current frame into the new scene on a manual send. A stopped output starts immediately.
 
 Star scenes for quick access. Use **Folders** to create a folder, then right-click a scene and choose **Move to folder**. Search and favorites work together with the folder filter. Removing a folder keeps its scenes. Reordering filtered results keeps hidden scenes in their previous positions.
 
@@ -171,6 +179,12 @@ During playback, choose **Quick text** to preview a message, then **Show during 
 For a playlist cue, choose **Add layer → Native text**. A single full-screen, untransformed layer on an upright 64×16 BK-Light lets the panel animate up to 255 glyphs. The preview estimates motion and timing. In mixed playlists Studio recalls matching saved clips and uploads other animations to temporary memory. Layers with transforms, mixed scenes, other layouts and mid-cue seeks use rendered pixels. Use **Text / ticker** for adjustable font size and spacing. **Fit duration to scene** uses the longest visible animation or ticker pass.
 
 **Scroll right** keeps the message readable. **Scroll right (reversed)** shows the characters in reverse order. Both use the same panel effect.
+
+### Now playing
+
+Open **Widgets → Now playing** and choose a UTF-8 text file. Put the title, artist and album on separate lines, starting with the title. On Windows you can also choose the currently playing media session, which can include browser titles. Check the preview before sending it live. The source starts off and Studio reads the selected source about once a second.
+
+Save the widget as a scene or use `{music.track}` for the combined artist and title in a text template. Use `{music.title}`, `{music.artist}` and `{music.album}` separately for custom layouts. Choosing **Off** clears the fields.
 
 ## Audio EQ
 
@@ -308,13 +322,17 @@ In a text layer, search **Insert variable** for “donation”. Try `{donation.n
 
 ## Backups and sharing
 
+Open **Profiles → Automatic backups** to recover an earlier save. Choose a profile and date, review the scenes and playlists, then give the restored copy a new name. The copy stays inactive with scheduling off. Your current profile and playback stay in place.
+
+Automatic backups are on by default. When a managed profile changes, Studio keeps its previous saved version at most once every five minutes, up to ten versions per profile on this computer. Linked files stay linked. For a copy that includes the files or saved accounts, use a personal backup.
+
 Choose **Profiles → Export package…** and save a `.faypack` file.
 
 - **Share creations** exports one scene, a playlist including its nested playlists, or all scenes and playlists. Studio packs the referenced media and removes display connections, schedule rules, linked text files and the separate sprite library. File-based text uses its literal fallback. Check titles, text, variables and the original media, including metadata, before sharing. System fonts must be installed separately.
 - **Personal backup** includes the current profile, its display configuration, schedule, drawing library, media and linked text files. Finish or save any open drawing first. Workspace preferences, match archives and other profiles stay separate.
 - **Encrypt this backup with a password** protects the entire file. Enter a unique passphrase of at least 12 characters twice and store it separately. Only an encrypted personal backup can include remembered accounts. That option covers Studio’s saved streaming and counter accounts on this computer, across profiles. Treat the file as private. Studio cannot recover a lost password.
 
-Use **Profiles → Import package…** with a file you trust. Give the imported profile a new name, then open it from **Profiles** when ready. Its schedule starts disabled. Review display connections before playing or restarting with autoplay enabled. **Add to current profile** copies content into the managed profile, renames conflicts and keeps the existing display and schedule. Imported media is a separate local copy.
+Use **Profiles → Import template or backup…** with a file you trust. Review the scenes, playlists, display size and source types before confirming. Cancel to discard the preview. Give the imported profile a new name, then open it from **Profiles** when ready. Its schedule starts disabled. Review display connections before playing or restarting with autoplay enabled. **Add to current profile** copies content into the managed profile, renames conflicts and keeps the existing display and schedule. Imported media is a separate local copy.
 
 Restoring missing saved accounts is optional. Existing sign-ins are kept. Restart Studio to use restored accounts. Expired tokens may require signing in again.
 
@@ -339,6 +357,12 @@ Use one controlling app per physical display. **Displays** lets you configure up
 Studio can play a single BK-Light without writing saved slots. Keep **Stream individual frames** off for automatic playback. Turning it on forces streaming. Stop requests a black frame. An interrupted or failed transfer may require reconnecting.
 
 Expand a connected display to see its firmware, Bluetooth packet size and write settings. Leave **Bluetooth writes** on **Automatic** for normal use. If transfers stall, stop playback and try **Confirmed writes**, then **Compatibility (20 B)**. Studio still waits for the panel to acknowledge each upload in all three modes.
+
+### Match the preview to a display
+
+In **Displays → Match preview to display**, compare the color bands, dark shades and individual dots. Adjust the preview and choose **Apply** to enable the LED effect with those settings. This leaves hardware brightness unchanged.
+
+During connected playback, **Show pattern for 10 seconds** temporarily interrupts the current output, then playback resumes. This can be visible on stream. Wait for any alerts and scheduled playback to finish first. The pattern uses no saved slot.
 
 ### How panel memory works
 

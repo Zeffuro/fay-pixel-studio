@@ -16,6 +16,7 @@ pub(crate) fn variable_token(name: &str, field: &str) -> String {
 fn group_title(registry: &Registry, name: &'static str) -> &'static str {
     match name {
         "widget" => "board-title",
+        "music" => "music-title",
         "twitch" => "sources-twitch",
         "football" => "football",
         _ => registry.get(name).map_or(name, |source| source.title),

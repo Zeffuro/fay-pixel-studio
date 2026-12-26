@@ -166,6 +166,45 @@ impl Plan {
 }
 
 impl Options {
+    pub(crate) fn visual_checks(&self) -> Vec<(String, Scene)> {
+        use super::visuals::Visual;
+        let mut scenes = Vec::new();
+        let v = &self.visuals;
+        for (key, mode, visual) in [
+            ("live-intro", &self.plan.goal, &v.intro),
+            ("live-after-goal", &self.plan.goal, &v.score),
+            ("live-kickoff", &self.plan.kickoff, &v.kickoff),
+            ("live-half", &self.plan.half, &v.half),
+            ("live-final", &self.plan.end, &v.end),
+        ] {
+            if matches!(mode, Mode::Visuals) {
+                match visual {
+                    Visual::Image(path) => {
+                        scenes.push((key.into(), Project::media_scene(path.as_ref())))
+                    }
+                    Visual::Snapshot(scene) => scenes.push((key.into(), scene.clone())),
+                    Visual::Studio | Visual::Panel => {}
+                }
+            }
+        }
+        let stages = [
+            ("live-goals".to_owned(), &self.plan.goal),
+            ("live-kickoff".to_owned(), &self.plan.kickoff),
+            ("live-half".to_owned(), &self.plan.half),
+            ("live-final".to_owned(), &self.plan.end),
+        ];
+        let events = super::commentary::KINDS.into_iter().filter_map(|key| {
+            let mode = self.commentary.plans.get(key)?;
+            Some((format!("live-play-{}", key.replace('_', "-")), mode))
+        });
+        for (key, mode) in stages.into_iter().chain(events) {
+            if let Mode::Playlist { clips, .. } = mode {
+                scenes.extend(clips.iter().map(|(scene, _)| (key.clone(), scene.clone())));
+            }
+        }
+        scenes
+    }
+
     pub(in crate::football) fn replay_cues(
         &self,
         notice: &pixel_football::live::Notice,

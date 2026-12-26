@@ -82,12 +82,7 @@ impl Menu {
                 && ((playing && !e.held.standalone()) || !e.doc.playlist().items.is_empty()),
             can_stop: !e.closing && !e.devices.setup_open() && (s.playing || e.connecting()),
             can_blank: ready && playing && !s.blanked,
-            can_resume: ready
-                && if playing {
-                    s.blanked || s.paused
-                } else {
-                    e.stopped.as_ref().is_some_and(|stop| stop.valid(e))
-                },
+            can_resume: ready && e.resumable(),
             blanked: s.blanked,
             ..Default::default()
         };
@@ -233,7 +228,15 @@ impl Editor {
         self.player.blank();
     }
 
-    fn resume_output(&mut self) {
+    pub(crate) fn resumable(&self) -> bool {
+        if self.snapshot.playing {
+            self.snapshot.blanked || self.snapshot.paused
+        } else {
+            self.stopped.as_ref().is_some_and(|stop| stop.valid(self))
+        }
+    }
+
+    pub(crate) fn resume_output(&mut self) {
         if self.snapshot.playing {
             self.player.resume();
         } else if let Some(stop) = self.stopped.take().filter(|s| s.valid(self)) {
@@ -299,6 +302,7 @@ impl Editor {
                         scene: self.doc.scenes[&id].clone(),
                         id: Some(id),
                     };
+                    self.insights.remote("obs-title", "deck-scene");
                     self.present_on(request, display);
                 }
             }
@@ -321,6 +325,7 @@ impl Editor {
                     self.message = format!("{error:#}");
                     return;
                 }
+                self.insights.remote("obs-title", "deck-playlist");
                 if display {
                     self.play_temporary(project);
                 } else {
@@ -330,10 +335,43 @@ impl Editor {
         }
     }
 
-    pub(super) fn tray_action(&mut self, action: Action) {
+    pub(super) fn shortcut_action(&mut self, control: crate::hotkeys::Control) {
+        use crate::hotkeys::Control;
+        let action = match control {
+            Control::Show => return,
+            Control::Previous | Control::Next => {
+                if Menu::new(self).can_manual
+                    && !self.held.drawing()
+                    && self.step_scene(control == Control::Next)
+                {
+                    self.insights.remote("hotkeys-title", control.label());
+                }
+                return;
+            }
+            Control::Manual => Action::Manual,
+            Control::Timed => Action::Timed,
+            Control::Stop => Action::Stop,
+            Control::Blank => Action::Blank,
+            Control::Resume => Action::Resume,
+        };
+        self.tray_action(action, "hotkeys-title");
+    }
+
+    pub(super) fn tray_action(&mut self, action: Action, source: &'static str) {
         if matches!(action, Action::Show | Action::Quit) || !Menu::new(self).allows(&action) {
             return;
         }
+        let label = match &action {
+            Action::Stop => "stop",
+            Action::Blank => "tray-blank",
+            Action::Resume => "resume",
+            Action::Manual => "scene-mode",
+            Action::Timed => "playlist-mode",
+            Action::Scene(_) => "deck-scene",
+            Action::Playlist(_) => "deck-playlist",
+            Action::Show | Action::Quit => return,
+        };
+        self.insights.remote(source, label);
         match action {
             Action::Stop => self.stop_playback(),
             Action::Blank => self.blank_display(),

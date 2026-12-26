@@ -40,6 +40,9 @@ pub struct PendingFrame {
 pub struct Snapshot {
     pub playback_id: u64,
     pub event: Option<String>,
+    pub event_origin: Option<history::Origin>,
+    pub queued_alerts: usize,
+    pub interrupted_schedule: Option<String>,
     pub event_elapsed_ms: u64,
     pub event_duration_ms: u64,
     pub scheduled: bool,
@@ -90,6 +93,7 @@ impl Snapshot {
     }
 
     fn clear_event(&mut self) -> bool {
+        self.event_origin = None;
         self.live_scene = false;
         self.scheduled = false;
         self.event_elapsed_ms = 0;
@@ -142,6 +146,7 @@ struct State {
     events: VecDeque<Pending>,
     schedule: VecDeque<(Arc<Interrupt>, SequenceEnd)>,
     live: Option<Arc<Scene>>,
+    live_transition: pixel_core::Transition,
     resume: Resume,
     standalone: bool,
     event_generation: u64,
@@ -161,6 +166,19 @@ struct State {
 impl State {
     fn status(&self) -> Snapshot {
         Snapshot {
+            queued_alerts: self
+                .events
+                .iter()
+                .filter(|item| item.starts_alert())
+                .count(),
+            interrupted_schedule: if self.snapshot.event.is_some()
+                && !self.snapshot.scheduled
+                && !self.snapshot.live_scene
+            {
+                self.schedule.front().map(|(cue, _)| cue.scene.name.clone())
+            } else {
+                None
+            },
             playlist_kinds: self.playlist_kinds.clone(),
             suspension_requested: self.blank || self.paused,
             schedule_pending: self.schedule.len(),

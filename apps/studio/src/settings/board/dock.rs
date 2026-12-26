@@ -21,6 +21,7 @@ impl Editor {
                     crate::theme::tab_value(ui, &mut mode, id, self.lang.t(desc.title));
                 }
             }
+            crate::theme::tab_value(ui, &mut mode, "music", self.lang.t("music-title"));
         });
         self.settings.board = Some(mode);
         ui.separator();
@@ -28,7 +29,9 @@ impl Editor {
             if matches!(mode, "social" | "weather") {
                 ui.weak(this.lang.t("widget-shared"));
             }
-            if mode == "social" {
+            if mode == "music" {
+                this.music_controls(ui);
+            } else if mode == "social" {
                 this.social_controls(ui);
             } else {
                 this.widget_settings(ui, mode);
@@ -47,7 +50,12 @@ impl Editor {
     }
 
     fn widget_preview(&mut self, ui: &mut Ui, mode: &str) {
-        let (mut scene, ready) = if mode == "social" {
+        let (mut scene, ready) = if mode == "music" {
+            let Some(scene) = self.music_scene() else {
+                return;
+            };
+            (scene, self.music.available())
+        } else if mode == "social" {
             let Some(widget) = self.social_widget() else {
                 return;
             };
@@ -137,7 +145,12 @@ impl Editor {
                 .add_enabled(enabled, egui::Button::new(self.lang.t(label)))
                 .clicked()
             {
-                if mode == "social" {
+                if mode == "music" {
+                    self.present(crate::held::Request {
+                        id: None,
+                        scene: scene.clone(),
+                    });
+                } else if mode == "social" {
                     self.show_social(&scene.name);
                 } else {
                     self.show_board(mode);

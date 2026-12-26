@@ -1,8 +1,8 @@
-use super::history::{Decision, Ticket};
+use super::history::{Decision, Origin, Ticket};
 use super::{Playback, Shared, Snapshot, Start, State};
 use crate::Project;
 use anyhow::Result;
-use pixel_core::Scene;
+use pixel_core::{Scene, Transition};
 use pixel_outputs::{ClipOutput, Dispatcher, Output};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -49,8 +49,13 @@ enum Cards {
     AwaitingFrame,
 }
 
+enum BatchStep {
+    First(Option<Ticket>),
+    Continuation(Option<Origin>),
+    ReportCard(Option<Origin>),
+}
+
 pub(super) struct Pending {
-    ticket: Option<Ticket>,
     source: Arc<AtomicU64>,
     event: Interrupt,
     remaining: VecDeque<Interrupt>,
@@ -59,13 +64,28 @@ pub(super) struct Pending {
     pub(super) queued: Instant,
     lifetime: Duration,
     priority: u8,
-    continuation: bool,
+    step: BatchStep,
     held: Arc<AtomicBool>,
 }
 
 impl Pending {
+    pub(super) fn starts_alert(&self) -> bool {
+        matches!(self.step, BatchStep::First(_))
+    }
+
+    fn continuation(&self) -> bool {
+        matches!(self.step, BatchStep::Continuation(_))
+    }
+
+    fn origin(&self) -> Option<Origin> {
+        match &self.step {
+            BatchStep::First(ticket) => ticket.as_ref().map(Ticket::origin),
+            BatchStep::Continuation(origin) | BatchStep::ReportCard(origin) => *origin,
+        }
+    }
+
     fn record(&self, decision: Decision) {
-        if let Some(ticket) = &self.ticket {
+        if let BatchStep::First(Some(ticket)) = &self.step {
             ticket.set(decision);
         }
     }
@@ -90,6 +110,7 @@ impl State {
             self.snapshot.source_kinds = Arc::default();
         }
         self.live = None;
+        self.live_transition = Transition::default();
         self.clear_alerts();
     }
 
@@ -162,7 +183,7 @@ impl State {
                     self.events.len()
                 },
                 Pending {
-                    ticket: None,
+                    step: BatchStep::ReportCard(next.origin()),
                     event,
                     remaining: std::mem::take(&mut next.remaining),
                     end: std::mem::replace(&mut next.end, SequenceEnd::Direct),
@@ -176,7 +197,6 @@ impl State {
                     queued: next.queued,
                     lifetime: Duration::MAX,
                     priority: 0,
-                    continuation: false,
                 },
             );
             return Some(next);
@@ -187,7 +207,7 @@ impl State {
             .events
             .iter_mut()
             .skip(index)
-            .take_while(|p| p.continuation)
+            .take_while(|p| p.continuation())
         {
             item.priority = u8::MAX;
             count += 1;
@@ -220,6 +240,10 @@ impl LiveScene {
     }
 
     pub fn update(&mut self, scene: Scene) {
+        self.update_with_transition(scene, Transition::default());
+    }
+
+    pub fn update_with_transition(&mut self, scene: Scene, transition: Transition) {
         let Some(shared) = self.shared.upgrade() else {
             return;
         };
@@ -227,6 +251,7 @@ impl LiveScene {
         if state.owns_live(&self.scene) {
             self.scene = Arc::new(scene);
             state.live = Some(self.scene.clone());
+            state.live_transition = transition;
             if state.snapshot.live_scene
                 && !state
                     .snapshot
@@ -406,6 +431,16 @@ impl Playback {
         scene: Scene,
         resume: Resume,
     ) -> Option<LiveScene> {
+        self.show_live_with_transition(playback_id, scene, resume, Transition::default())
+    }
+
+    pub fn show_live_with_transition(
+        &self,
+        playback_id: u64,
+        scene: Scene,
+        resume: Resume,
+        transition: Transition,
+    ) -> Option<LiveScene> {
         let mut state = self.shared.state.lock().unwrap();
         if !state.can_interrupt(playback_id) || state.live.is_some() {
             return None;
@@ -419,6 +454,7 @@ impl Playback {
         let scene = Arc::new(scene);
         state.resume = resume;
         state.live = Some(scene.clone());
+        state.live_transition = transition;
         self.shared.wake.notify_one();
         Some(LiveScene {
             shared: Arc::downgrade(&self.shared),
@@ -651,7 +687,7 @@ impl InterruptSender {
             while pos > room {
                 let end = state.events.iter().take(pos).rposition(held).unwrap() + 1;
                 let mut start = end - 1;
-                while state.events[start].continuation {
+                while state.events[start].continuation() {
                     start -= 1;
                 }
                 for item in state.events.drain(start..end) {
@@ -662,7 +698,7 @@ impl InterruptSender {
         }
         if state.events.len() > room {
             let mut end = room;
-            while end > pos && state.events[end].continuation {
+            while end > pos && state.events[end].continuation() {
                 end -= 1;
             }
             if !batch.front().is_some_and(Pending::ready)
@@ -711,7 +747,6 @@ impl InterruptSender {
                 .into_iter()
                 .enumerate()
                 .map(|(i, event)| Pending {
-                    ticket: if i == 0 { self.ticket.clone() } else { None },
                     event,
                     remaining: std::mem::take(&mut remaining),
                     end: SequenceEnd::Direct,
@@ -719,7 +754,11 @@ impl InterruptSender {
                     queued,
                     lifetime,
                     priority,
-                    continuation: i > 0,
+                    step: if i == 0 {
+                        BatchStep::First(self.ticket.clone())
+                    } else {
+                        BatchStep::Continuation(self.ticket.as_ref().map(Ticket::origin))
+                    },
                     held: self.held.clone(),
                     source: self.generation.clone(),
                 })

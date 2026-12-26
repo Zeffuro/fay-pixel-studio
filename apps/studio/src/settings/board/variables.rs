@@ -52,7 +52,7 @@ impl Settings {
 
     pub fn widget_active(&self, kind: Option<&str>) {
         let selected = kind
-            .filter(|id| super::MODES.contains(id) || *id == "social")
+            .filter(|id| super::MODES.contains(id) || matches!(*id, "music" | "social"))
             .unwrap_or("");
         let mut current = self.widgets.values.active.lock().unwrap();
         if current.as_str() != selected {

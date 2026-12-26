@@ -1,6 +1,6 @@
 use crate::{Editor, Tab, audio, theme};
 use eframe::egui::{self, Ui};
-use pixel_core::Scene;
+use pixel_core::{Scene, Transition};
 use pixel_show::playback::{LiveScene, Playback, Resume};
 
 mod navigation;
@@ -131,6 +131,7 @@ impl Held {
     pub fn direct_kind(&self) -> Option<&str> {
         let request = &self.current()?.request;
         match request.scene.layers.as_slice() {
+            [layer] if request.id.is_none() && crate::music::is_widget(layer) => Some("music"),
             [layer] if request.id.is_none() => Some(&layer.kind),
             _ => None,
         }
@@ -157,6 +158,16 @@ impl Held {
     }
 
     pub fn show(&mut self, player: &Playback, id: u64, request: Request) -> bool {
+        self.show_with_transition(player, id, request, Transition::default())
+    }
+
+    fn show_with_transition(
+        &mut self,
+        player: &Playback,
+        id: u64,
+        request: Request,
+        transition: Transition,
+    ) -> bool {
         if let Some(session) = self.0.as_mut().filter(|s| s.handle.active()) {
             if !request.is_drawing() {
                 session.before_drawing = None;
@@ -172,15 +183,20 @@ impl Held {
                     session.auto = false;
                 }
                 session.draft = None;
-                session.handle.update(request.scene.clone());
+                session
+                    .handle
+                    .update_with_transition(request.scene.clone(), transition);
                 session.request = request;
             }
             return true;
         }
         let standalone = player.status().schedule_standalone;
-        let Some(handle) =
-            player.show_live_with_resume(id, request.scene.clone(), Resume::RecallSlot)
-        else {
+        let Some(handle) = player.show_live_with_transition(
+            id,
+            request.scene.clone(),
+            Resume::RecallSlot,
+            transition,
+        ) else {
             return false;
         };
         self.0 = Some(Session {
@@ -505,7 +521,16 @@ impl Editor {
         self.present_on(request, self.has_display());
     }
 
-    pub(crate) fn present_on(&mut self, mut request: Request, display: bool) {
+    pub(crate) fn present_on(&mut self, request: Request, display: bool) {
+        self.present_with_transition(request, display, Transition::default());
+    }
+
+    fn present_with_transition(
+        &mut self,
+        mut request: Request,
+        display: bool,
+        transition: Transition,
+    ) {
         if self.busy() {
             return;
         }
@@ -518,10 +543,14 @@ impl Editor {
                 }
             }
         }
-        self.present_resolved(request, display);
+        self.send_to_program(request, display, transition);
     }
 
     pub(crate) fn present_resolved(&mut self, request: Request, display: bool) {
+        self.send_to_program(request, display, Transition::default());
+    }
+
+    fn send_to_program(&mut self, request: Request, display: bool, transition: Transition) {
         if self.busy() {
             return;
         }
@@ -536,10 +565,12 @@ impl Editor {
         }
         self.live_match.dismiss_match();
         if self.snapshot.playing {
-            if !self
-                .held
-                .show(&self.player, self.snapshot.playback_id, request)
-            {
+            if !self.held.show_with_transition(
+                &self.player,
+                self.snapshot.playback_id,
+                request,
+                transition,
+            ) {
                 self.message = self.lang.t("quick-busy");
                 return;
             }
@@ -568,13 +599,21 @@ impl Editor {
     }
 
     pub fn show_selected(&mut self) {
+        self.take_selected(Transition::default());
+    }
+
+    fn take_selected(&mut self, transition: Transition) {
         let Some(id) = self.scene_id().map(String::from) else {
             return;
         };
-        self.present(Request {
-            scene: self.doc.scenes[&id].clone(),
-            id: Some(id),
-        });
+        self.present_with_transition(
+            Request {
+                scene: self.doc.scenes[&id].clone(),
+                id: Some(id),
+            },
+            self.has_display(),
+            transition,
+        );
     }
 
     pub fn output_mode(&mut self, ui: &mut Ui) {

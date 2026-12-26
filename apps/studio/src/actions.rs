@@ -32,6 +32,22 @@ impl Action {
 }
 
 impl Editor {
+    pub(crate) fn open_tool(&mut self, tab: Tab) {
+        if tab == Tab::Preflight {
+            self.run_preflight();
+        }
+        self.focus = Some(tab);
+    }
+
+    pub(crate) fn output_tools(&mut self, ui: &mut Ui) {
+        for tab in [Tab::OutputInspector, Tab::Preflight] {
+            if ui.button(self.lang.t(tab.key())).clicked() {
+                self.open_tool(tab);
+                ui.close();
+            }
+        }
+    }
+
     pub(super) fn actions_menu(&mut self, ui: &mut Ui) {
         Icon::Actions.menu(ui, self.lang.t("actions-menu"), |ui| {
             if ui.button(self.lang.t("assets-title")).clicked() {
@@ -45,6 +61,8 @@ impl Editor {
                 self.focus = Some(Tab::Broadcast);
                 ui.close();
             }
+            ui.separator();
+            self.output_tools(ui);
             if ui.button(self.lang.t("history-title")).clicked() {
                 self.open_history();
                 ui.close();

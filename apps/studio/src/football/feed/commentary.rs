@@ -435,22 +435,21 @@ impl State {
             if let Some((id, i)) = group
                 && id == notice.game.id.as_str()
             {
-                let (previous, _, rank, end) = &mut batches[i];
-                if batch.len() == 1
+                let (previous, first, rank, end) = &mut batches[i];
+                let duplicate = batch.len() == 1
                     && batch[0]
                         .scene
                         .layers
                         .first()
                         .is_some_and(|l| l.kind == "football.scoreboard")
-                    && previous.last().is_some_and(|p| p.scene == batch[0].scene)
-                {
-                    ticket.set(Decision::Skipped("history-merged"));
-                    *rank = (*rank).max(priority);
-                    *end = final_index.or(*end);
-                    continue;
-                }
-                if previous.len() + batch.len() <= 8 {
-                    previous.extend(batch);
+                    && previous.last().is_some_and(|p| p.scene == batch[0].scene);
+                if duplicate || previous.len() + batch.len() <= 8 {
+                    if !duplicate {
+                        previous.extend(batch);
+                    }
+                    if first.origin().kind != kind {
+                        first.set_output_kind("live-events");
+                    }
                     ticket.set(Decision::Skipped("history-merged"));
                     *rank = (*rank).max(priority);
                     *end = final_index.or(*end);
@@ -649,10 +648,14 @@ mod tests {
             event: MatchEvent::Final,
             ..goal.clone()
         };
-        let batches = state.batches(&[goal, end.clone()], None, &Scores::default());
+        let history = History::default();
+        let batches =
+            state.tracked_batches(&[goal, end.clone()], None, &Scores::default(), &history);
         assert_eq!(batches.len(), 1);
         assert_eq!(batches[0].0.len(), 2);
-        assert_eq!((batches[0].1, batches[0].2), (9, Some(1)));
+        assert_eq!(batches[0].1.origin().kind, "live-events");
+        assert_eq!(history.entries()[1].kind, "live-goals");
+        assert_eq!((batches[0].2, batches[0].3), (9, Some(1)));
         assert_eq!(state.finals.pop(), Some(game.clone()));
         end.suppressed = true;
         let history = History::default();

@@ -1,6 +1,6 @@
 use super::{Editor, Profiles};
 use crate::i18n::I18n;
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use eframe::egui::{self, Ui};
 use pixel_show::Project;
 use std::fs::{self, Metadata};
@@ -16,6 +16,7 @@ fn entry(path: &Path) -> Result<Option<Metadata>> {
 
 pub(super) fn reserved(path: &Path) -> Result<bool> {
     Ok(entry(path)?.is_some()
+        || entry(&path.with_extension("backups"))?.is_some()
         || entry(&path.with_extension("fired.json"))?.is_some()
         || entry(&path.with_extension("obs.json"))?.is_some())
 }
@@ -33,11 +34,7 @@ impl Profiles {
         saved: &mut Project,
     ) -> Result<Option<PathBuf>> {
         let index = self.inactive(id).context("Profile unavailable")?;
-        let root = self.root.clone().context("Profiles unavailable")?;
-        ensure!(
-            Self::read(root)?.catalog == self.catalog,
-            "Profile list changed"
-        );
+        self.check_catalog()?;
         let path = self.path(id)?;
         let recovery = entry(&path)?.filter(Metadata::is_file).map(|_| path);
         if doc != saved {

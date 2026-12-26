@@ -387,6 +387,9 @@ impl Editor {
                         .and_then(|s| s.layers.get_mut(*index))
                     {
                         item.replace_file(layer);
+                        if self.preflight.has_results() {
+                            self.run_preflight();
+                        }
                         self.output = false;
                     }
                 }

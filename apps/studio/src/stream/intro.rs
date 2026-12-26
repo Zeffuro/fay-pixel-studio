@@ -30,6 +30,36 @@ pub(crate) struct IntroTarget {
 }
 
 impl Alerts {
+    pub(crate) fn intro_checks(&self, sources: &pixel_show::schedule::Sources) -> Vec<IntroCheck> {
+        let mut checks = Vec::new();
+        for source in super::window::PROVIDERS {
+            if source == pixel_stream::Provider::Chat {
+                continue;
+            }
+            for &kind in super::rules::kinds(source) {
+                let Some(rule) = self.rules.get(&route(source, kind)).filter(|r| r.enabled) else {
+                    continue;
+                };
+                let scenes = match &rule.opening {
+                    Intro::None => vec![],
+                    Intro::Image { path, .. } => vec![Project::media_scene(path.as_ref())],
+                    Intro::Scene(scene) => vec![scene.clone()],
+                    Intro::Playlist { clips, .. } => clips.iter().map(|(s, _)| s.clone()).collect(),
+                };
+                let sample = pixel_stream::sample(source, kind);
+                checks.push(IntroCheck {
+                    provider: super::provider(source),
+                    kind: super::key(kind),
+                    allowed: super::allowed(sources, source),
+                    valid: super::template::format_alert(&rule.template, &sample)
+                        .is_ok_and(|f| !f.text.trim().is_empty()),
+                    scenes,
+                });
+            }
+        }
+        checks
+    }
+
     pub(crate) fn intro_target(&self) -> IntroTarget {
         let key = route(self.source, self.kind);
         IntroTarget {
@@ -53,6 +83,14 @@ impl Alerts {
             rule.opening = Intro::Scene(scene);
         }
     }
+}
+
+pub(crate) struct IntroCheck {
+    pub provider: &'static str,
+    pub kind: &'static str,
+    pub allowed: bool,
+    pub valid: bool,
+    pub scenes: Vec<Scene>,
 }
 
 enum Choice {

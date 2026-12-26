@@ -196,6 +196,8 @@ impl Editor {
                     .show(ui, &self.snapshot, size, style)
                     .on_hover_text(self.lang.t("panel-monitor-hint"));
                 monitor.context_menu(|ui| {
+                    self.output_tools(ui);
+                    ui.separator();
                     let gaps = ui.checkbox(
                         &mut self.settings.defaults.monitor_leds,
                         self.lang.t("gaps"),

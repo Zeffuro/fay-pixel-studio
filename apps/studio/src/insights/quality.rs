@@ -71,6 +71,18 @@ impl Windows {
         self.quality.samples.clear();
     }
 
+    pub(super) fn delivery_reason(&self, status: &Snapshot) -> Option<&'static str> {
+        let plan = &self.quality;
+        let cue = plan.cues.get(status.index)?;
+        (plan.playback == Some(status.playback_id)
+            && status.event.is_none()
+            && !status.live_scene
+            && !status.scheduled
+            && cue.slot == 0
+            && cue.reason != "scene-frames")
+            .then_some(cue.reason)
+    }
+
     pub(crate) fn record_error(&mut self, error: &str) {
         let errors = &mut self.quality.errors;
         if errors.back().is_some_and(|(_, last)| last == error) {

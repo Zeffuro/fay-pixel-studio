@@ -2,38 +2,67 @@ use super::{Dialog, Editor, Ui, egui};
 use crate::i18n::I18n;
 use pixel_core::{Transition, TransitionStyle};
 
-pub(super) fn transition(ui: &mut Ui, lang: &I18n, value: &mut Transition) {
+fn transition_label(lang: &I18n, style: TransitionStyle) -> String {
     use TransitionStyle::*;
-    let label = |style| {
-        lang.t(match style {
-            Cut => "scene-cut",
-            Fade => "scene-fade",
-            Wipe => "scene-wipe",
-            Dissolve => "scene-dissolve",
-        })
-    };
+    lang.t(match style {
+        Cut => "scene-cut",
+        Fade => "scene-fade",
+        Wipe => "scene-wipe",
+        Dissolve => "scene-dissolve",
+    })
+}
+
+fn transition_options(ui: &mut Ui, lang: &I18n, value: &mut Transition) {
+    use TransitionStyle::*;
+    for style in [Cut, Fade, Wipe, Dissolve] {
+        ui.selectable_value(&mut value.style, style, transition_label(lang, style));
+    }
+}
+
+fn duration(ui: &mut Ui, value: &mut Transition) -> egui::Response {
+    ui.add(
+        egui::DragValue::new(&mut value.duration_ms)
+            .range(50..=10_000)
+            .speed(10.)
+            .suffix(" ms"),
+    )
+}
+
+pub(super) fn transition(ui: &mut Ui, lang: &I18n, value: &mut Transition) {
     ui.horizontal_wrapped(|ui| {
         ui.weak(lang.t("scene-transition"));
         egui::ComboBox::from_id_salt("transition")
-            .selected_text(label(value.style))
-            .show_ui(ui, |ui| {
-                for style in [Cut, Fade, Wipe, Dissolve] {
-                    ui.selectable_value(&mut value.style, style, label(style));
-                }
-            });
-        if value.style != Cut {
-            ui.add(
-                egui::DragValue::new(&mut value.duration_ms)
-                    .range(50..=10_000)
-                    .speed(10.)
-                    .suffix(" ms"),
-            )
-            .on_hover_text(lang.t("scene-transition-hint"));
+            .selected_text(transition_label(lang, value.style))
+            .show_ui(ui, |ui| transition_options(ui, lang, value));
+        if value.style != TransitionStyle::Cut {
+            duration(ui, value).on_hover_text(lang.t("scene-transition-hint"));
         }
     });
 }
 
 impl Editor {
+    pub(crate) fn studio_transition(&mut self, ui: &mut Ui) {
+        let value = &mut self.settings.defaults.studio_transition;
+        let before = *value;
+        let mut label = transition_label(&self.lang, value.style);
+        if value.active() && ui.available_size_before_wrap().x >= 175. {
+            label.push_str(&format!(" · {} ms", value.duration_ms));
+        }
+        ui.menu_button(format!("{label} ⏷"), |ui| {
+            ui.strong(self.lang.t("scene-transition"));
+            transition_options(ui, &self.lang, value);
+            if value.style != TransitionStyle::Cut {
+                ui.separator();
+                duration(ui, value);
+            }
+        })
+        .response
+        .on_hover_text(self.lang.t("studio-transition-hint"));
+        if *value != before {
+            self.settings.mark_dirty();
+        }
+    }
+
     pub(super) fn layer_buttons(&mut self, ui: &mut Ui, id: &str) -> bool {
         let mut target = None;
         let mut source = false;
