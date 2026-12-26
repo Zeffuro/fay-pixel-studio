@@ -114,7 +114,7 @@ impl SlotPlan {
     pub fn write_count(&self) -> usize {
         self.prepared
             .as_ref()
-            .map_or_else(|| if self.install { self.order.len() } else { 0 }, Vec::len)
+            .map_or(if self.install { self.order.len() } else { 0 }, Vec::len)
             + self
                 .events
                 .iter()
