@@ -23,6 +23,7 @@ fn playlist(items: Vec<Cue>, looped: bool, limit_ms: u64) -> Playlist {
         items,
         looped,
         limit_ms,
+        ..Default::default()
     }
 }
 

@@ -3,7 +3,7 @@ use super::*;
 fn queue() -> (Arc<Shared>, InterruptSender) {
     let shared = Arc::new(Shared::default());
     shared.state.lock().unwrap().snapshot.playing = true;
-    let sender = InterruptSender(Arc::downgrade(&shared), Arc::default(), Arc::default());
+    let sender = InterruptSender::new(&shared);
     (shared, sender)
 }
 
@@ -49,7 +49,7 @@ fn match_burst_can_outlast_the_default_queue_window() {
 #[test]
 fn match_holds_respect_finite_deadlines_and_cannot_evict_ready_alerts() {
     let (shared, held) = queue();
-    let ready = InterruptSender(Arc::downgrade(&shared), Arc::default(), Arc::default());
+    let ready = InterruptSender::new(&shared);
     held.hold_pending(true);
     assert!(held.enqueue(0, vec![cue("hour", 100)], 9, Duration::from_secs(3600)));
     assert!(held.enqueue(0, vec![cue("held", 100); CAPACITY - 1], 9, Duration::MAX));
@@ -180,4 +180,31 @@ fn mute_discards_the_report_even_when_a_goal_has_reserved_its_final_score() {
     assert!(final_score.end == SequenceEnd::Direct);
     state.release_report();
     assert!(state.events.is_empty());
+}
+
+#[test]
+fn history_distinguishes_expired_displaced_and_canceled_alerts() {
+    let (shared, sender) = queue();
+    let history = shared.history.clone();
+    let send = |priority| {
+        sender.tracked(history.track("example", "goal")).enqueue(
+            0,
+            vec![cue("goal", 100)],
+            priority,
+            MAX_AGE,
+        )
+    };
+    assert!(send(2));
+    {
+        let mut state = shared.state.lock().unwrap();
+        state.events[0].queued -= MAX_AGE;
+        state.expire_events();
+    }
+    assert_eq!(history.entries()[0].decision, Decision::Expired);
+    assert!(send(1));
+    assert!(sender.enqueue(0, vec![cue("full", 100); CAPACITY], 2, MAX_AGE));
+    assert_eq!(history.entries()[0].decision, Decision::Displaced);
+    assert!(send(3));
+    sender.cancel_own();
+    assert_eq!(history.entries()[0].decision, Decision::Canceled);
 }

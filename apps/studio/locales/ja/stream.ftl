@@ -71,6 +71,7 @@ var-donation-amount = 直近の寄付額
 var-donation-currency = 直近の寄付の通貨
 var-donation-message = 直近の寄付メッセージ
 var-donation-service = 直近の寄付のサービス
+var-donation-total = セッション合計（選択した通貨）
 var-donation-count = セッション中の寄付数
 stream-sample = テストデータ
 stream-sample-message = メッセージ

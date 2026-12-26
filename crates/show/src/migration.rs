@@ -179,6 +179,7 @@ impl Importer<'_> {
             items: Vec::new(),
             looped: data["loop"] == true,
             limit_ms: duration(&data["duration"], true),
+            ..Default::default()
         };
         if data["panel_slots"] == true {
             self.warnings.push(format!(

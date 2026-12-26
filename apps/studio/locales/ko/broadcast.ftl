@@ -1,0 +1,16 @@
+obs-leds = LED 미리 보기
+obs-alpha = 투명 배경
+obs-copy = URL 복사
+obs-drag = OBS에 추가…
+obs-tip = 각 링크는 별도 소스를 추가합니다. 스타일을 변경할 때 기존 소스를 숨기세요.
+obs-source = OBS와 출력 공유
+obs-how = 링크 하나를 OBS 미리 보기로 드래그하세요.
+obs-pixels = 픽셀
+obs-black = 검은 배경
+obs-copied = URL 복사 완료
+obs-remember = 비밀번호 저장
+obs-forget = 비밀번호 삭제
+obs-saved = 저장된 비밀번호 사용
+obs-map-error = 이 프로필의 장면 연결을 읽거나 저장할 수 없습니다.
+obs-session = 저장하려면 Studio 프로필과 OBS 장면 ID가 필요합니다.
+obs-port = 포트

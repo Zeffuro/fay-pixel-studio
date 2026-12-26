@@ -1,0 +1,14 @@
+library-all = Toutes les scènes
+library-loose = Sans dossier
+library-search = Chercher une scène ou un dossier
+library-empty = Aucune scène correspondante
+library-reset = Effacer les filtres
+library-star = Ajouter aux favoris
+library-unstar = Retirer des favoris
+library-folders = Dossiers
+library-move = Déplacer vers un dossier
+library-new = Nouveau dossier
+library-rename = Renommer le dossier
+library-delete = Supprimer le dossier
+library-keep = Les scènes de ce dossier seront conservées.
+library-invalid = Choisissez un nom unique de 1 à 64 caractères.

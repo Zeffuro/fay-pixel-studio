@@ -71,6 +71,7 @@ var-donation-amount = Сумма последнего пожертвования
 var-donation-currency = Валюта последнего пожертвования
 var-donation-message = Сообщение последнего пожертвования
 var-donation-service = Сервис последнего пожертвования
+var-donation-total = Итого за сеанс (выбранная валюта)
 var-donation-count = Пожертвования за сеанс
 stream-sample = Тестовые данные
 stream-sample-message = Сообщение

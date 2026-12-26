@@ -66,6 +66,49 @@ fn invalid_or_oversized_sprites_leave_the_library_unchanged() -> Result<()> {
 }
 
 #[test]
+fn scene_folders_and_stars_survive_roundtrip_without_affecting_playback() -> Result<()> {
+    let Fixture(ref path) = Fixture::new("scene-folders")?;
+    let mut doc = Project::default();
+    let scene = Scene {
+        name: "Same".into(),
+        layers: vec![],
+    };
+    let id = doc.add_scene(scene.clone(), 1500);
+    doc.insert_scene(scene);
+    doc.save(path)?;
+    assert!(!fs::read_to_string(path)?.contains("scene_library"));
+    let original = Project::load(path)?;
+    let library = &mut doc.scene_library;
+    library.folders.extend(["Empty".into(), "Night".into()]);
+    library.favorites.insert(id.clone());
+    library.assignments.insert(id.clone(), "Night".into());
+    let before = library.clone();
+    for invalid in ["", " Night", "a\nb", &"x".repeat(65), "Empty"] {
+        assert!(!library.rename("Night", invalid));
+        assert_eq!(*library, before);
+    }
+    assert!(library.rename("Night", "星"));
+    assert_eq!(library.assignments[&id], "星");
+    doc.save(path)?;
+    let mut opened = Project::load(path)?;
+    assert_eq!(opened, doc);
+    assert_ne!(opened, original);
+    assert!(opened.same_show(&original));
+    opened.scene_library.remove_folder("星");
+    assert_eq!(opened.scenes, original.scenes);
+    assert_eq!(opened.sequence()?, original.sequence()?);
+    assert!(opened.scene_library.assignments.is_empty());
+    assert!(opened.scene_library.favorites.contains(&id));
+    opened
+        .scene_library
+        .assignments
+        .insert(id, "Missing".into());
+    assert!(opened.save(path).is_err());
+    assert_eq!(Project::load(path)?, doc);
+    Ok(())
+}
+
+#[test]
 fn legacy_scene_groups_give_way_to_a_saved_library_order_without_changing_the_show() -> Result<()> {
     let Fixture(ref path) = Fixture::new("scene-order")?;
     let mut doc = Project::default();

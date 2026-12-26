@@ -73,12 +73,21 @@ pub(super) fn freeze(
         game.clock.clone(),
     ];
     values.extend(events);
+    freeze_layers(scene, game, palette, &values);
+}
+
+fn freeze_layers(scene: &mut Scene, game: &Fixture, palette: Option<Palette>, values: &[String]) {
     for layer in &mut scene.layers {
+        if let Some(component) = &mut layer.component {
+            freeze_layers(component, game, palette, values);
+        }
         if layer.kind == ID {
             layer.kind = "football.scoreboard".into();
             layer.settings = styled_board(game, palette).layers.remove(0).settings;
         }
-        if layer.kind != "text" || layer.settings["input"] != "template" {
+        let template = layer.kind == "text" && layer.settings["input"] == "template";
+        let progress = layer.kind == "progress" && layer.settings["timer"] != true;
+        if !template && !progress {
             continue;
         }
         let Some(mut text) = layer.settings["text"].as_str() else {

@@ -1,0 +1,16 @@
+obs-leds = LED preview
+obs-alpha = Transparent
+obs-copy = Copy URL
+obs-drag = Add to OBS…
+obs-tip = Each link adds a separate source. Hide the old one when switching styles.
+obs-source = Share output with OBS
+obs-how = Drag one link onto the OBS preview.
+obs-pixels = Pixels
+obs-black = Black background
+obs-copied = URL copied
+obs-remember = Remember password
+obs-forget = Forget password
+obs-saved = Use saved password
+obs-map-error = Couldn’t load or save scene links for this profile.
+obs-session = Saving links requires a Studio profile and OBS scene IDs.
+obs-port = Port

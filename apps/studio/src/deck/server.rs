@@ -20,7 +20,7 @@ const TIMEOUT: Duration = Duration::from_millis(750);
 const MAX_AGE: Duration = Duration::from_secs(2);
 
 pub(super) fn button(action: &str, item: &str) -> Option<(String, [u8; 32])> {
-    let token = native::token().ok()?;
+    let token = crate::local_http::token().ok()?;
     let mut path = format!("/action/{token}/{action}");
     if !item.is_empty() {
         let query = form_urlencoded::Serializer::new(String::new())
@@ -220,18 +220,11 @@ impl Listener {
         if request.parse(bytes) != Ok(httparse::Status::Complete(bytes.len())) {
             return Err("400 Bad Request");
         }
-        let mut hosts = request
-            .headers
-            .iter()
-            .filter(|h| h.name.eq_ignore_ascii_case("host"));
-        if request.method != Some("GET")
-            || hosts.next().map(|h| h.value) != Some(self.host.as_bytes())
-            || hosts.next().is_some()
-            || request.headers.iter().any(|h| {
-                h.name.eq_ignore_ascii_case("origin")
-                    || h.name.eq_ignore_ascii_case("transfer-encoding")
-                    || h.name.eq_ignore_ascii_case("content-length") && h.value != b"0"
-            })
+        if !crate::local_http::valid_get(&request, &self.host)
+            || request
+                .headers
+                .iter()
+                .any(|h| h.name.eq_ignore_ascii_case("origin"))
         {
             return Err("403 Forbidden");
         }

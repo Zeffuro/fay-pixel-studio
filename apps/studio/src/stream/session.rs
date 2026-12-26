@@ -3,7 +3,6 @@ use pixel_stream::{Channel, Event, Kind, Provider};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 #[derive(Default)]
@@ -115,11 +114,7 @@ fn uptime(start: Option<i64>) -> String {
     let Some(start) = start else {
         return "-".into();
     };
-    let t = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-        .saturating_sub(start.max(0) as u64);
+    let t = crate::unix_seconds().saturating_sub(start.max(0) as u64);
     format!("{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60)
 }
 
@@ -209,6 +204,7 @@ impl Session {
                 ("message", "var-donation-message"),
                 ("service", "var-donation-service"),
                 ("count", "var-donation-count"),
+                ("total", "var-donation-total"),
                 ("top_name", "var-donation-top-name"),
                 ("top_amount", "var-donation-top-amount"),
                 ("top_currency", "var-donation-top-currency"),
@@ -229,6 +225,7 @@ impl Session {
                     d.message.clone(),
                     d.service.into(),
                     d.count.to_string(),
+                    d.leaders.total(),
                     top.name,
                     top.amount,
                     top.currency,

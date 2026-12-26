@@ -8,6 +8,7 @@ use pixel_show::playback::{Interrupt, Playback};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+mod dashboard;
 pub(super) mod diagnostics;
 mod lineup;
 mod operator;
@@ -17,10 +18,10 @@ pub use schedule::match_schedule_ui;
 
 pub struct LiveMatch {
     pub options: Options,
-    feed: Feed,
+    pub(super) feed: Feed,
+    pub(super) players: super::players::Browser,
     scores: Scores,
-    live: bool,
-    pub(super) archive: bool,
+    pub(super) page: super::Page,
     leds: Leds,
     browse: Browser,
     lineup: lineup::Controls,
@@ -74,9 +75,9 @@ impl LiveMatch {
         let state = Self {
             options,
             feed,
+            players: Default::default(),
             scores,
-            live: true,
-            archive: false,
+            page: super::Page::Live,
             leds: Default::default(),
             browse: Browser::default(),
             lineup: Default::default(),
@@ -96,28 +97,6 @@ impl LiveMatch {
         } else {
             vec![]
         }
-    }
-
-    pub fn show(&mut self, ui: &mut Ui, lang: &I18n) -> bool {
-        ui.horizontal_wrapped(|ui| {
-            for (key, live) in [("live-football", true), ("football-manual", false)] {
-                if ui
-                    .selectable_label(!self.archive && self.live == live, lang.t(key))
-                    .clicked()
-                {
-                    self.live = live;
-                    self.archive = false;
-                }
-            }
-            if ui
-                .selectable_label(self.archive, lang.t("archive-title"))
-                .clicked()
-            {
-                self.archive = true;
-            }
-        });
-        ui.separator();
-        self.live
     }
 }
 
@@ -172,7 +151,19 @@ impl Browser {
         }
     }
 
-    fn ui(&mut self, ui: &mut Ui, lang: &I18n, options: &mut Options) {
+    fn controls(&mut self, ui: &mut Ui, lang: &I18n, options: &mut Options) {
+        ui.horizontal_wrapped(|ui| {
+            if options.target.is_none() {
+                ui.strong(lang.t("live-browse"));
+            }
+            ui.weak(lang.t("live-provider"));
+            if !options.following(&Target::main_club())
+                && ui.small_button(lang.t("live-feyenoord")).clicked()
+            {
+                options.follow(Target::main_club());
+            }
+        });
+        ui.weak(lang.t("nav-live"));
         let t = |key| lang.t(key);
         if self.job.as_ref().is_some_and(JoinHandle::is_finished) {
             match self.job.take().unwrap().join() {
@@ -183,8 +174,8 @@ impl Browser {
         }
         let busy = self.job.is_some();
         ui.add_enabled_ui(!busy, |ui| {
+            let mut changed = false;
             ui.horizontal_wrapped(|ui| {
-                let mut changed = false;
                 egui::ComboBox::from_id_salt("competition")
                     .selected_text(LEAGUES[self.league].1)
                     .width(165.)
@@ -196,6 +187,8 @@ impl Browser {
                 if ui.button(t("live-clubs")).clicked() {
                     self.search(true, ui.ctx());
                 }
+            });
+            ui.horizontal_wrapped(|ui| {
                 changed |= ui
                     .add(
                         egui::TextEdit::singleline(&mut self.date)
@@ -329,24 +322,16 @@ impl Editor {
                 self.lang.t("live-football"),
             );
             ui.separator();
-            for (key, live) in [("live-open", true), ("football-manual", false)] {
-                if ui
-                    .add_enabled(
-                        !live || self.live_match.options.enabled,
-                        egui::Button::new(self.lang.t(key)),
-                    )
-                    .clicked()
-                {
-                    self.live_match.live = live;
-                    self.live_match.archive = false;
-                    self.focus = Some(Tab::Football);
+            for (page, key) in [
+                (super::Page::Live, "live-open"),
+                (super::Page::Players, "archive-players"),
+                (super::Page::Manual, "football-manual"),
+                (super::Page::Archive, "archive-title"),
+            ] {
+                if ui.button(self.lang.t(key)).clicked() {
+                    self.open_football(page);
                     ui.close();
                 }
-            }
-            if ui.button(self.lang.t("archive-title")).clicked() {
-                self.live_match.archive = true;
-                self.focus = Some(Tab::Football);
-                ui.close();
             }
         });
         if self.live_match.options.enabled
@@ -372,15 +357,20 @@ impl Editor {
                 .on_hover_text(self.lang.t("live-open"))
                 .clicked()
             {
-                self.live_match.live = true;
-                self.live_match.archive = false;
-                self.focus = Some(Tab::Football);
+                self.open_football(super::Page::Live);
             }
         }
     }
 
-    pub fn live_football(&mut self, ui: &mut Ui) {
-        let output_ready = !self.busy() && !self.snapshot.paused && !self.snapshot.uploading;
+    pub(super) fn live_football(&mut self, ui: &mut Ui) {
+        let report = self.live_match.feed.report();
+        if self.live_match.options.enabled && self.live_match.options.target.is_some() {
+            self.match_dashboard(ui, &report);
+        }
+        let output_ready = !self.busy()
+            && !self.snapshot.paused
+            && !self.snapshot.blanked
+            && !self.snapshot.uploading;
         let ready = output_ready && self.snapshot.playing;
         let automatic = self.live_match.automatic_active();
         let mut action = None;
@@ -388,28 +378,7 @@ impl Editor {
         let live = &mut self.live_match;
         let options = &mut live.options;
         if !options.enabled {
-            ui.checkbox(&mut options.enabled, t("live-enable"));
             return;
-        }
-        let report = live.feed.report();
-        options.palette_ui(ui, &self.lang);
-        live.prematch.show(
-            ui,
-            &self.lang,
-            &self.registry,
-            &self.doc,
-            &report.rows,
-            &mut options.prematch,
-        );
-        if options.target.is_some() {
-            ui.horizontal_wrapped(|ui| {
-                ui.strong(t("live-following"))
-                    .on_hover_text(t("live-provider"));
-                if ui.small_button(t("live-refresh")).clicked() {
-                    live.feed.refresh();
-                }
-            });
-            operator::favorites(ui, &self.lang, options, &report);
         }
         if live.lineup.needs_preview(&report, options) {
             let size = self
@@ -429,7 +398,31 @@ impl Editor {
                 options.visuals.palette,
             );
         }
+        let following = options.target.is_some();
+        if !following {
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                live.browse.controls(ui, &self.lang, options);
+            });
+        }
         if options.target.is_some() {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(t("live-following"))
+                    .on_hover_text(t("live-provider"));
+                if ui.small_button(t("live-refresh")).clicked() {
+                    live.feed.refresh();
+                }
+            });
+            operator::favorites(ui, &self.lang, options, &report);
+            if following {
+                ui.collapsing(t("live-browse"), |ui| {
+                    live.browse.controls(ui, &self.lang, options)
+                });
+            }
+        }
+        if options.target.is_some() {
+            ui.separator();
+            ui.strong(t("live-output-hint"));
             action = operator::controls(
                 ui,
                 &self.lang,
@@ -461,17 +454,62 @@ impl Editor {
         let lineup_action = live
             .lineup
             .ui(ui, &self.lang, &report, options, output_ready);
-        egui::CollapsingHeader::new(t("live-browse"))
-            .default_open(options.target.is_none())
-            .show(ui, |ui| {
-                if !options.following(&Target::main_club())
-                    && ui.button(t("live-feyenoord")).clicked()
-                {
-                    options.follow(Target::main_club());
+        if let Some(request) = lineup_action
+            && !self.play_lineup(&report, request)
+        {
+            self.message = self.lang.t("live-busy");
+        }
+        if let Some(action) = action {
+            self.run_live_action(action);
+        }
+    }
+
+    pub(super) fn football_scoreboard(&mut self, ui: &mut Ui) {
+        let t = |key| self.lang.t(key);
+        let options = &self.live_match.options;
+        if let Some(result) = self.archive.live_board(
+            ui,
+            &self.lang,
+            &mut self.doc,
+            options.enabled && options.target.is_some(),
+        ) {
+            match result {
+                Ok(key) => {
+                    self.message = format!("{}  {key}", t("archive-added"));
+                    if key == self.doc.selected {
+                        self.select(self.doc.playlist().items.len() - 1);
+                    }
                 }
-                live.browse.ui(ui, &self.lang, options);
-            });
+                Err(error) => self.message = error.to_string(),
+            }
+        }
+        ui.weak(self.lang.t("live-help"));
         ui.separator();
+        let live = &mut self.live_match;
+        let options = &mut live.options;
+        let report = live.feed.report();
+        options.palette_ui(ui, &self.lang);
+        live.prematch.show(
+            ui,
+            &self.lang,
+            &self.registry,
+            &self.doc,
+            &report.rows,
+            &mut options.prematch,
+        );
+    }
+
+    pub(super) fn football_alerts(&mut self, ui: &mut Ui) {
+        let ready = self.live_match.options.enabled
+            && self.snapshot.playing
+            && !self.busy()
+            && !self.snapshot.paused
+            && !self.snapshot.blanked
+            && !self.snapshot.uploading;
+        let t = |key| self.lang.t(key);
+        let live = &mut self.live_match;
+        let options = &mut live.options;
+        let report = live.feed.report();
         ui.horizontal_wrapped(|ui| {
             ui.strong(t("live-events"));
             ui.checkbox(&mut options.kickoff, t("live-kickoff"));
@@ -479,6 +517,7 @@ impl Editor {
             ui.checkbox(&mut options.half, t("live-half"));
             ui.checkbox(&mut options.end, t("live-final"));
         });
+        options.condition_ui(ui, &self.lang, &self.doc);
         ui.checkbox(&mut options.black_after_replay, t("live-return-black"))
             .on_hover_text(t("live-return-black-hint"));
         if options.end {
@@ -496,6 +535,10 @@ impl Editor {
             ui.checkbox(&mut options.club_only, t("live-own"))
                 .on_hover_text(t("live-own-hint"));
         }
+        let (mut test, video) =
+            options
+                .visuals
+                .ui(ui, &self.lang, &live.scores.media, ready, &self.doc);
         let examples = feed::symbols::Examples {
             feed: report.summary.as_deref(),
             archive: self.archive.selected_match(),
@@ -516,10 +559,6 @@ impl Editor {
         if options.plan_ui(ui, &self.lang, &self.doc) || failed {
             self.message = t("live-copy-failed");
         }
-        let (mut test, video) =
-            options
-                .visuals
-                .ui(ui, &self.lang, &live.scores.media, ready, &self.doc);
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(ready, egui::Button::new(t("live-test")))
@@ -556,28 +595,6 @@ impl Editor {
                 self.output = true;
                 self.focus = Some(Tab::Stage);
             }
-        }
-        if let Some(result) =
-            self.archive
-                .live_board(ui, &self.lang, &mut self.doc, options.target.is_some())
-        {
-            match result {
-                Ok(key) => {
-                    self.message = format!("{}  {key}", t("archive-added"));
-                    if key == self.doc.selected {
-                        self.select(self.doc.playlist().items.len() - 1);
-                    }
-                }
-                Err(error) => self.message = error.to_string(),
-            }
-        }
-        if let Some(request) = lineup_action
-            && !self.play_lineup(&report, request)
-        {
-            self.message = self.lang.t("live-busy");
-        }
-        if let Some(action) = action {
-            self.run_live_action(action);
         }
         if let Some(path) = video {
             let target =

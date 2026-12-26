@@ -3,6 +3,7 @@ use eframe::egui::{self, Color32, DragValue, RichText, Slider, Ui};
 use pixel_core::{Descriptor, Field, Layer, Registry, validate_size};
 use serde_json::Value;
 use std::ops::RangeInclusive;
+mod animation;
 mod color;
 mod controls;
 pub(crate) use color::edit as edit_color;
@@ -41,7 +42,11 @@ pub fn inspector(
         ui.spacing_mut().item_spacing.y = 5.0;
         ui.spacing_mut().interact_size.y = 23.0;
         ui.visuals_mut().widgets.active.fg_stroke.color = crate::theme::accent(ui);
-        let title = descriptor.map_or_else(|| layer.kind.clone(), |d| i18n.t(d.title));
+        let title = if layer.component_id().is_some() {
+            i18n.t("scene-component")
+        } else {
+            descriptor.map_or_else(|| layer.kind.clone(), |d| i18n.t(d.title))
+        };
         ui.horizontal_wrapped(|ui| {
             ui.label(
                 RichText::new(title)
@@ -127,9 +132,10 @@ pub fn inspector(
                     return;
                 }
             }
-        } else {
+        } else if layer.component_id().is_none() {
             ui.colored_label(WARNING, i18n.t("inspector-unavailable"));
         }
+        animation::controls(ui, i18n, &mut layer.animation);
         ui.add_space(3.0);
         ui.separator();
         ui.label(
@@ -251,11 +257,37 @@ pub(crate) fn settings(
                     egui::CollapsingHeader::new(i18n.t(section))
                         .id_salt(section)
                         .default_open(section == "text-style")
-                        .show(ui, fields);
+                        .show_unindented(ui, fields);
                 }
             }
         } else {
             for field in &descriptor.fields {
+                if descriptor.id == "progress" {
+                    if field.key == "text" {
+                        if values["timer"] == true {
+                            continue;
+                        }
+                        let mut text = values["text"].as_str().unwrap_or_default().to_owned();
+                        if let Some(token) = lettering::variable_picker(ui, i18n, registry) {
+                            text = token;
+                        }
+                        if controls::label(
+                            ui,
+                            i18n,
+                            &i18n.t(field.title),
+                            descriptor.defaults[field.key] != text,
+                        ) {
+                            values["text"] = descriptor.defaults[field.key].clone();
+                        } else {
+                            lettering::variable_field(ui, i18n, registry, &mut text);
+                            values["text"] = text.into();
+                        }
+                        continue;
+                    }
+                    if field.key == "track" && values["transparent"] == true {
+                        continue;
+                    }
+                }
                 if (descriptor.id != "solid" || shape_visible(values, field.key))
                     && (field.key != "hide_estimate"
                         || descriptor.id != "social"
@@ -522,7 +554,7 @@ fn paired(ui: &mut Ui, mut render: impl FnMut(&mut Ui, usize)) {
     }
 }
 
-fn clamp_crop(crop: &mut [u32; 4], size: (u32, u32)) {
+pub(crate) fn clamp_crop(crop: &mut [u32; 4], size: (u32, u32)) {
     for (axis, limit) in [size.0, size.1].into_iter().enumerate() {
         let available = limit.saturating_sub(1);
         crop[axis] = crop[axis].min(available);
@@ -538,11 +570,11 @@ fn reset_row<T: PartialEq>(
     default: T,
     draw: impl FnOnce(&mut Ui, &mut T),
 ) {
-    ui.columns(2, |cols| {
-        if controls::label(&mut cols[0], lang, &lang.t(key), *value != default) {
+    controls::form_row(ui, lang, &lang.t(key), *value != default, |ui, reset| {
+        if reset {
             *value = default;
         }
-        draw(&mut cols[1], value);
+        draw(ui, value);
     });
 }
 
@@ -552,7 +584,7 @@ pub(crate) fn opacity(ui: &mut Ui, i18n: &I18n, value: &mut u8) {
     });
 }
 
-fn reset(layer: &mut Layer) {
+pub(crate) fn reset(layer: &mut Layer) {
     layer.origin = [0; 2];
     layer.size = None;
     layer.angle = 0.0;

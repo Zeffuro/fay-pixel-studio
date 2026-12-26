@@ -15,7 +15,7 @@ mod profile;
 mod sample;
 pub(in crate::football) use banner::Presentation;
 pub(crate) use profile::MatchMessages;
-pub(in crate::football) use sample::{Examples, Preview, PreviewMode, historical_score};
+pub(in crate::football) use sample::{Examples, Preview, PreviewMode, historical_score, sample};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Styles(BTreeMap<String, Style>);

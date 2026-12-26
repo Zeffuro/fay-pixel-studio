@@ -1,0 +1,12 @@
+obs-automation = 장면 자동 전환
+obs-setup = OBS에서 WebSocket 서버와 인증을 켜세요.
+obs-password = OBS 비밀번호
+obs-disconnect = 연결 끊기
+obs-program = 프로그램
+obs-follow = OBS 장면과 동기화
+obs-follow-hint = OBS 장면에 장면이나 재생 목록을 연결하세요. 연결 후 동기화를 켜세요.
+obs-auth-error = 비밀번호를 확인하고 OBS에서 인증을 켜세요.
+obs-protocol-error = OBS의 WebSocket 포트와 버전(v5)을 확인하세요.
+obs-await-frame = 브라우저 소스의 요청을 기다리는 중
+obs-last-frame = 브라우저의 마지막 프레임 요청은 { $seconds }초 전
+obs-direct-output = { studio-mode }에서도 방송 장면을 변경하면 출력이 전환됩니다.

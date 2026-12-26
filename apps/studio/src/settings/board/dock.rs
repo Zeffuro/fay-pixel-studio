@@ -18,7 +18,7 @@ impl Editor {
         ui.horizontal_wrapped(|ui| {
             for id in MODES.into_iter().chain(["social"]) {
                 if let Some(desc) = self.registry.get(id) {
-                    ui.selectable_value(&mut mode, id, self.lang.t(desc.title));
+                    crate::theme::tab_value(ui, &mut mode, id, self.lang.t(desc.title));
                 }
             }
         });
@@ -119,7 +119,7 @@ impl Editor {
         }
         let active = self.held.matches_widget(&scene);
         let enabled = ready && state.preview.is_some() && !self.busy() && !self.snapshot.paused;
-        if active {
+        if active && !self.settings.defaults.studio_mode {
             self.held.live_edits(ui, &self.lang);
             if enabled && !ui.input(|i| i.pointer.any_down()) {
                 self.held.sync_widget(&scene);

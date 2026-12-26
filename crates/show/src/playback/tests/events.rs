@@ -12,6 +12,35 @@ pub(super) fn banner(color: u8, slot: Option<u8>, duration_ms: u64) -> Interrupt
 }
 
 #[test]
+fn a_static_alert_reports_the_completed_write_before_it_ends() -> Result<()> {
+    struct Slow;
+    impl Output for Slow {
+        fn send(&mut self, _: &WireFrame) -> Result<(), String> {
+            thread::sleep(Duration::from_millis(80));
+            Ok(())
+        }
+    }
+    let mut sources = registry();
+    sources.bind_private("still", |_, (w, h)| {
+        let pixels = vec![[200, 0, 0, 255]; (w * h) as usize];
+        Ok(Box::new(pixel_core::StillImage(pixels)))
+    })?;
+    let player = Playback::new(Arc::new(sources));
+    let mut cue = banner(200, None, 5000);
+    cue.scene.layers[0].kind = "still".into();
+    let alert = player
+        .interrupts()
+        .idle_alert(0, vec![cue], Duration::MAX)
+        .unwrap();
+    player.play_idle_alert(project(&[], 0), alert, vec![Box::new(Slow)], None)?;
+    let status = wait(&player, |s| s.event.is_some() && s.sent > 0);
+    assert_eq!(status.routes[0].sent, 1);
+    assert!(status.routes[0].last_write.is_some());
+    player.stop();
+    Ok(())
+}
+
+#[test]
 fn expired_failed_intro_drops_its_message_on_idle_and_active_outputs() -> Result<()> {
     let ttl = Duration::from_millis(350);
     for idle in [true, false] {

@@ -37,7 +37,44 @@ Right-click the Studio icon. **Panel mode** switches between **Manual scenes** a
 - **Blank display** holds the output black and keeps the connection open. Use **Resume playback** to continue. Alerts received while blanked won't play afterward.
 - **Stop playback** clears the output and disconnects. Schedules and idle alerts can start output again. Use **Resume playback** to restart the last available scene or playlist from the beginning.
 
+If switching is unavailable, check the message beside **Show Studio**. Resume paused or blanked playback, finish any open dialog or wait for a temporary item to finish. Empty playlists are marked in the menu.
+
 The playback bar also has a blank display button. If a transfer is in progress, the panel may take a moment to go dark.
+
+### Find a command
+
+Press **Ctrl+K** (**Cmd+K** on macOS) and type a scene, playlist, plugin, setting or action. Use the arrow keys and Enter to choose a result, or Escape to close the search. Choosing a scene or playlist opens it for editing. The palette asks before refreshing external data or resetting session counters.
+
+### Troubleshoot playback
+
+- **Actions → Event history** keeps the last 200 Football and Stream Alerts decisions in memory for this session. Search by source or reason, or use **Skipped only**. **Started** means Studio began playback. The history doesn't record message text or confirm what appeared on the panel.
+- **Actions → Display diagnostics** shows the output mode, saved slots and transfer errors. During live frame playback, compare completed sends per second, the duration and age of the last send, and dropped frames for each display. Studio can't measure the panel's internal animation speed or the time it takes the LEDs to respond.
+
+Expand **Playlist** in diagnostics to compare slot assignments with the playback mode observed when each cue runs. The graph samples the last 90 observed writes per route. P50 shows the median send time and P95 shows the slow end of the range. Recent errors stay available across reconnects in the same session.
+
+With playback stopped, set **Displays → Bluetooth retries** to 1–8 to retry failed connections and interrupted playback. The default is off. Studio waits 2 seconds, then doubles the delay up to 32 seconds. **Cancel** or **Stop** ends recovery. A reconnect starts the playlist from the beginning or restores the manual scene. Temporary takeovers and one-off alerts are excluded.
+
+On compatible 64×16 panels, **Direct return after live frames** selects the saved clips before leaving live mode. It also starts sending the first live frame early so the panel has time to receive it before its saved loop repeats. Turn it off if transitions look worse or the saved loop fails to resume. The delay adjusts the preview only.
+
+On supported 64×16 panels with direct return enabled, **Auto-calibrate from Bluetooth** adjusts when Studio starts sending the first live frame after saved clips. It begins at 550 ms and adapts after three successful switches per connection. The lead never exceeds a quarter of the outgoing cue. It measures acknowledgements, so a visible flash can still depend on firmware. Stop playback to set a fixed lead instead. The separate slot delay controls the opposite direction.
+
+### Show playback in OBS
+
+Open **Actions → OBS Studio** and enable **Share output with OBS** once. Studio remembers this choice and starts the local feed on future normal launches. The feed includes playback and alerts. Turn sharing off to stop it. Keep the links private.
+
+1. Choose **Add to OBS…**. On Windows the chooser opens in a small Edge window when available. Elsewhere it opens in your browser.
+2. Hover over the four links to preview them. **LED preview** shows round dots with the canvas lighting. **Pixels** shows square pixels. Choose **Black background** for a panel or **Transparent** to overlay the image on video.
+3. Drag one link onto the OBS preview. Each link adds a separate Browser source. If you see squares behind the dots, hide the old source with its eye icon.
+
+To change an existing source, choose **Copy URL**, pick a style and replace the URL in the source’s **Properties**. Other sources keep their own styles. For a 64×16 panel, use 1024×256 at 30 FPS. Studio supplies up to about 15 updates per second. For crisp pixels when resizing, choose **Scale Filtering → Point**. If OBS opened before Studio, refresh the source once the feed is available.
+
+### Switch the panel from OBS
+
+In OBS, open **Tools → WebSocket Server Settings** and enable the server and authentication. In Studio’s **OBS Studio** dock, enter the port and password. **Remember password** saves the password in the system credential store after a successful connection. Disconnect to use **Forget password**.
+
+Assign scenes or playlists, then enable **Sync with OBS scenes**. Changes to the on-air scene switch Studio’s output even in **Studio Mode**. Previewing a scene in OBS has no effect.
+
+Studio saves links locally by profile, OBS port, collection and scene ID. Scenes without IDs have temporary links. A fresh connection requires enabling sync again. An automatic reconnect to the same scenes resumes active sync without replaying missed changes. Sharing and sync work independently.
 
 ## Updating Studio
 
@@ -49,9 +86,13 @@ Choose **Update and restart** when you're ready to interrupt playback and reset 
 
 Studio checks the download size and SHA-256 digest against GitHub's release metadata. You can also [verify the build provenance](https://github.com/Zeffuro/fay-pixel-studio/blob/main/docs/releasing.md#verify-a-download). Windows builds are unsigned and may trigger a SmartScreen warning.
 
-Studio keeps one previous version in `.fay-pixel-studio-previous` and attempts to roll back if replacement or relaunch fails. To recover manually, close Studio and copy the contents of that folder except `.portable-backup` back into the installation folder. Your profiles, linked media, North Pole sample and installed Stream Deck plugin stay in place.
+Studio keeps one previous version in `.fay-pixel-studio-previous` and attempts to roll back if replacement or relaunch fails. Your profiles, linked media, North Pole sample and installed Stream Deck plugin stay in place.
+
+Before switching back manually, back up your profiles and workspace settings. Older versions can discard newer settings, folders, keyframes and transitions when they autosave. Close Studio and copy the contents of the previous version folder except `.portable-backup` back into the installation folder. Open a copy of your older profile and keep the newer one for when you upgrade again.
 
 ## Output styles
+
+Use **Settings → Text** to set the font, color, spacing and scrolling for new text layers. Existing layers keep their settings.
 
 In **Settings**, search for **Output styles**. Save a named style, then choose which groups to apply. **Football** covers the scoreboard, next match, kickoff countdown and event lettering. Turn on the separate wording options to restore saved football or Stream Alerts text. Your custom icons, alert routing and saved scenes stay in place.
 
@@ -59,7 +100,13 @@ In **Settings**, search for **Output styles**. Save a named style, then choose w
 
 Under **Display mode**, choose **Manual scenes** to keep one scene on screen. Click another scene to switch immediately. **Timed playlist** plays scenes in order for their assigned durations. While the playlist runs, selecting a scene opens it for editing. **Show on display** switches to manual control. Returning to a saved loop restarts the interrupted cue from its slot.
 
-**Layers** lists the contents of the selected scene. Drag a layer on the canvas or nudge it with the arrow keys.
+Turn on **Studio Mode** in the toolbar to edit the next scene while the current output continues in the corner monitor. Select a scene or use the scene arrows, edit it and click **Send to output**. The selected scene takes over until you return to the playlist or send another scene. Timed cues, events and explicit external controls stay active.
+
+Star scenes for quick access. Use **Folders** to create a folder, then right-click a scene and choose **Move to folder**. Search and favorites work together with the folder filter. Removing a folder keeps its scenes. Reordering filtered results keeps hidden scenes in their previous positions.
+
+**Layers** lists the contents of the selected scene. Drag a layer on the canvas or nudge it with the arrow keys. Right-click a layer on the canvas or in the list for **Order** and **Transform**. Ctrl+Up or Ctrl+Down moves one level, and Ctrl+Home or Ctrl+End jumps to the top or bottom. Ctrl+Shift+C and Ctrl+Shift+V copy and paste geometry while preserving the destination’s opacity, speed and content.
+
+In **Football → Live football**, the match dashboard shows the score, clock, starting lineups, recent events and upcoming fixtures. Select a starter to open player details.
 
 Open **Plugins → Pixel editor** or choose **Add layer → Pixel art** to draw. Right-click to erase. Use **Select** to move an area, copy it to the next frame or split it into a layer. Set **In-between frames** before dragging to animate a move. **Apply** saves the drawing in the scene. Reopen it from the Inspector.
 
@@ -98,6 +145,16 @@ Studio autosaves edits and reopens the last profile you used. Under **Profiles �
 To remove a profile, switch to another profile first. Open **Profiles**, click the bin beside the old profile and confirm. Studio keeps at least one profile. Removal takes the profile out of the list and leaves its project file and media on disk for recovery.
 
 On supported desktops, closing the window keeps the app running. Open Studio again to restore it. **Project → Quit** exits. Change this in **Settings → General**. **Settings → Displays** can leave a confirmed slot loop playing after quit. Live alerts and audio require Studio to stay running.
+
+### Reuse and animate artwork
+
+- Select a scene to open Canvas. Disable **Open Canvas on scene selection** in Settings if you prefer to stay in the current dock.
+- Type `{` in a text layer or progress value to suggest variables. Use the arrow keys to select, Enter or Tab to insert and Escape to dismiss.
+- **Actions → Asset browser** finds media used by this project and drawings saved in its Pixel library. Mark favorites, preview animations and insert a copy as a layer or a new scene. Refresh after replacing a linked file.
+- **Layers → Linked scene** embeds another scene. Edits to the original appear in every parent. Remove links before deleting that scene.
+- **Inspector → Keyframes** animates position, rotation, opacity and color. Positions and angles are offsets from the layer transform. Opacity scales the base opacity.
+- **Playlist → Transition** applies a fade, wipe or pixel dissolve during the incoming cue. It uses the previous cue’s final image and keeps the total duration unchanged. Transitions use rendered playback and apply to timed playlists. Manual switches and copied schedule or alert sequences still cut.
+- **Add layer → Progress bar** accepts a number or a numeric variable. Try `{donation.total}` for the session total in the selected currency or `{football.home_score}` for a match. Set a target, choose the fill direction and optionally hide the track. Timer mode measures seconds from the start of the cue.
 
 ## Schedule
 
@@ -138,6 +195,18 @@ Choose **Add layer** for a panel clock, rhythm bars, rhythm frame, scoreboard or
 Stop playback and open **Displays → Hardware controls** for power, device brightness and a temporary pixel sketch. **Stream individual frames → Stream raw RGB** enables experimental uncompressed streaming on the 64×16. Keep Studio connected while using it.
 
 ## Football
+
+In **Players**, select a starter on either formation to see their details. Positions are approximate when the feed lacks coordinates. In **Player history**, open **Season statistics**, pin a player and search for another to compare. Switch between July–June and calendar years. Totals cover completed matches in your local archive. Missing data can leave gaps.
+
+Use **Player rules** under Alerts to match a player by ESPN ID or full name and show a scene copy for a goal or card. The first matching rule wins. Copy the scene again after editing it. **Event simulator** lets you mix football and stream events, reorder them and rehearse locally without sending anything to a display.
+
+Once you're following a team, open **Football → Live football**. **Match day** shows the current or upcoming fixture, the last ESPN check, available starters and the alert status. Open **Players**, **Alerts** or **Event history** from there.
+
+Choose **Football → Players** to see who's playing. Select **Followed match** for the current fixture or **Match archive** to pick a saved game. Search by name, shirt number, team or position. Select a player to see their match stats when available. Lineups may be published shortly before kickoff.
+
+To follow one player across games, press **Ctrl+K** and search for **Player history**, or open it under **Football → Players**. Search saved lineups by player name or ESPN ID. Select a player to see their matches, then choose **Show lineup** to see their teammates. Refresh to include newly archived games. The search reads your local archive and skips unreadable reports.
+
+Use **Live football** to choose matches, **Live scoreboard** to style the score and countdown, and **Alerts** to configure match events. **Schedule → Events** controls which sources can interrupt playback. For a replay, open **Match archive**. Use **Manual match** to enter scores yourself.
 
 Open **Plugins** to enable live football or open the manual editor. In the Football tab, follow Feyenoord, browse clubs or choose a fixture by competition and date. Use **Add club or match** to follow more teams. Studio checks ESPN for today's fixtures every five minutes when idle, every minute for upcoming games and every 15 seconds during play. Teams in the same competition share a request. The first score sets a baseline. Later goals, kick-off, half-time and full-time can interrupt playback. The feed can lag the match.
 

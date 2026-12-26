@@ -1,0 +1,12 @@
+obs-automation = Automação de cenas
+obs-setup = Ative o servidor WebSocket e a autenticação no OBS.
+obs-password = Senha do OBS
+obs-disconnect = Desconectar
+obs-program = Programa
+obs-follow = Sincronizar com as cenas do OBS
+obs-follow-hint = Vincule uma cena do OBS a uma cena ou playlist. Ative a sincronização após conectar.
+obs-auth-error = Verifique a senha e ative a autenticação no OBS.
+obs-protocol-error = Verifique a porta e a versão do WebSocket do OBS (v5).
+obs-await-frame = Aguardando solicitações da fonte de navegador
+obs-last-frame = Última solicitação de quadro do navegador há { $seconds } s
+obs-direct-output = Mudanças ao vivo alteram a saída mesmo no { studio-mode }.

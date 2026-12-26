@@ -29,6 +29,7 @@ mod panel_text;
 mod pixel_fonts;
 mod readouts;
 pub use readouts::{Conditions, Counters, WeatherData};
+mod progress;
 mod solid;
 pub mod system_fonts;
 mod text;
@@ -89,6 +90,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     })?;
     registry.add(art::descriptor())?;
     registry.add(solid::descriptor())?;
+    progress::register(registry)?;
     registry.add(solid::lamp_descriptor())?;
     text::register(registry)?;
     registry.add(panel_text::descriptor())?;
@@ -99,6 +101,16 @@ pub fn register(registry: &mut Registry) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    pub(super) fn frame(
+        source: &dyn pixel_core::Source,
+        size: (u32, u32),
+        ms: u64,
+    ) -> Vec<[u8; 4]> {
+        let mut pixels = vec![[0; 4]; (size.0 * size.1) as usize];
+        source.paint(ms, &mut pixels);
+        pixels
+    }
 
     fn localized(id: &str) -> bool {
         let prefix = format!("{id} = ");
@@ -118,6 +130,7 @@ mod tests {
         for id in [
             "media",
             "pixel-art",
+            "progress",
             "text",
             PANEL_TEXT,
             "solid",
@@ -154,8 +167,7 @@ mod tests {
             }
             for size in [(64, 16), (16, 64), (32, 32)] {
                 let source = (descriptor.prepare)(&descriptor.defaults, size).unwrap();
-                let mut pixels = vec![[0; 4]; 1024];
-                source.paint(0, &mut pixels);
+                let pixels = frame(&*source, size, 0);
                 if id == "pixel-art" {
                     assert!(!source.animated());
                     assert!(pixels.iter().all(|pixel| *pixel == [0; 4]));

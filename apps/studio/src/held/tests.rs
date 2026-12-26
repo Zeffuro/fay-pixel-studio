@@ -65,9 +65,11 @@ fn visibility_follows_latest_edit_during_a_blocked_panel_write() -> anyhow::Resu
     held.sync_edits(&doc, &registry, false);
     assert!(held.current().unwrap().request.scene.layers[0].visible);
     held.0.as_mut().unwrap().auto = true;
+    held.sync_canvas(true, &doc, &registry, false);
+    assert!(held.request().unwrap().scene.layers[0].visible);
     for visible in [false, true, false] {
         doc.scenes.get_mut(&id).unwrap().layers[0].visible = visible;
-        held.sync_edits(&doc, &registry, false);
+        held.sync_canvas(false, &doc, &registry, false);
         assert_eq!(
             held.current().unwrap().request.scene.layers[0].visible,
             visible

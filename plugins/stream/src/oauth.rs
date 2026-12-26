@@ -136,7 +136,13 @@ fn callback(listener: TcpListener, worker: &Worker, state: &str) -> Result<Strin
                 };
                 let _ = write!(
                     stream,
-                    "HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                    "HTTP/1.1 {status}\r\n\
+                     Content-Type: text/plain\r\n\
+                     Cache-Control: no-store\r\n\
+                     Referrer-Policy: no-referrer\r\n\
+                     Content-Security-Policy: default-src 'none'\r\n\
+                     Connection: close\r\n\
+                     Content-Length: {}\r\n\r\n{body}",
                     body.len()
                 );
                 if let Some(result) = result {

@@ -1,0 +1,14 @@
+library-all = Alle scènes
+library-loose = Geen map
+library-search = Zoek een scène of map
+library-empty = Geen overeenkomende scènes
+library-reset = Filters wissen
+library-star = Toevoegen aan favorieten
+library-unstar = Verwijderen uit favorieten
+library-folders = Mappen
+library-move = Verplaatsen naar map
+library-new = Nieuwe map
+library-rename = Map hernoemen
+library-delete = Map verwijderen
+library-keep = De scènes in deze map blijven behouden.
+library-invalid = Kies een unieke naam van 1–64 tekens.

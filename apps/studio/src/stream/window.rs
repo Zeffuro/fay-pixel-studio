@@ -1,8 +1,10 @@
-use super::rules::{kinds, route};
-use super::{Alerts, Editor, I18n, Rule, default_rule, key, provider};
+use super::rules::route;
+use super::{Alerts, Editor, I18n, Rule, default_rule};
 use eframe::egui::{self, Ui};
 use pixel_stream::{Config, Feed, Kind, Provider, Status, sample};
 use std::time::{Duration, Instant};
+
+mod navigation;
 
 pub(super) const PROVIDERS: [Provider; 6] = [
     Provider::Twitch,
@@ -47,15 +49,6 @@ fn token_label(kind: &str) -> &'static str {
         "apikey" => "Overlay Token",
         "oauth2" => "OAuth 2",
         _ => "JWT Token",
-    }
-}
-
-fn label(lang: &I18n, source: Provider) -> String {
-    match source {
-        Provider::Chat => lang.t("stream-public"),
-        Provider::Twitch => "Twitch EventSub".into(),
-        Provider::YouTube => "YouTube Live Chat".into(),
-        _ => provider(source).into(),
     }
 }
 
@@ -110,20 +103,6 @@ impl Alerts {
 
     fn connections(&mut self, ui: &mut Ui, lang: &I18n, saved_chat: &mut String) {
         let t = |k| lang.t(k);
-        ui.horizontal_wrapped(|ui| {
-            for p in PROVIDERS {
-                let name = label(lang, p);
-                let name = if self.feeds.contains_key(&p) {
-                    egui::RichText::new(name).color(crate::theme::accent(ui))
-                } else {
-                    name.into()
-                };
-                if ui.selectable_value(&mut self.source, p, name).changed() {
-                    self.kind = kinds(p)[0];
-                    self.notice = "";
-                }
-            }
-        });
         let p = self.source;
         if p == Provider::Chat {
             ui.weak(t("stream-shared-chat"));
@@ -407,6 +386,15 @@ impl Editor {
 
     pub fn stream_ui(&mut self, ui: &mut Ui) {
         self.stream.visible = true;
+        self.stream.provider_tabs(ui, &self.lang);
+        ui.separator();
+        egui::ScrollArea::vertical()
+            .id_salt((crate::Tab::Stream, self.stream.source))
+            .auto_shrink([false, false])
+            .show(ui, |ui| self.provider_ui(ui));
+    }
+
+    fn provider_ui(&mut self, ui: &mut Ui) {
         let channel = &mut self.settings.defaults.public_chat;
         let previous = channel.clone();
         self.stream.connections(ui, &self.lang, channel);
@@ -417,6 +405,14 @@ impl Editor {
             self.stream.session.controls(ui, &self.lang)
         });
         ui.separator();
+        self.stream.event_tabs(ui, &self.lang);
+        if ui
+            .button(self.lang.t("sim-title"))
+            .on_hover_text(self.lang.t("sim-hint"))
+            .clicked()
+        {
+            self.open_stream_simulator();
+        }
         if ui.available_width() >= 800. {
             ui.columns(2, |cols| {
                 self.stream_rules(&mut cols[0]);
@@ -432,20 +428,6 @@ impl Editor {
     fn stream_rules(&mut self, ui: &mut Ui) {
         let state = &mut self.stream;
         let lang = &self.lang;
-        ui.horizontal_wrapped(|ui| {
-            for &kind in kinds(state.source) {
-                if ui
-                    .selectable_value(
-                        &mut state.kind,
-                        kind,
-                        lang.t(&format!("stream-{}", key(kind))),
-                    )
-                    .changed()
-                {
-                    state.notice = ""
-                }
-            }
-        });
         let kind = state.kind;
         let rule = state
             .rules

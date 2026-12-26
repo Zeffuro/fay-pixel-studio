@@ -71,12 +71,12 @@ impl Intro {
         let mut budget = 256 * 1024usize;
         let mut clips = Vec::new();
         for cue in sequence.items() {
-            let scene = doc.scenes.get(&cue.scene_id)?;
+            let scene = doc.resolved_scene(&cue.scene_id).ok()?;
             if !(10..=10_000).contains(&cue.duration_ms) {
                 return None;
             }
-            budget = budget.checked_sub(ron::to_string(scene).ok()?.len())?;
-            clips.push((scene.clone(), cue.duration_ms));
+            budget = budget.checked_sub(ron::to_string(&scene).ok()?.len())?;
+            clips.push((scene.into_owned(), cue.duration_ms));
         }
         Some(Self::Playlist {
             name: name.into(),
@@ -136,13 +136,13 @@ impl Intro {
                 ui.separator();
                 ui.weak(t("live-copy-scene"));
                 for id in doc.scene_ids() {
-                    let Some(scene) = doc.scenes.get(id) else {
+                    let Ok(scene) = doc.resolved_scene(id) else {
                         continue;
                     };
-                    let selected = matches!(self, Self::Scene(s) if s == scene);
+                    let selected = matches!(self, Self::Scene(s) if s == scene.as_ref());
                     if ui.selectable_label(selected, &scene.name).clicked() {
-                        if ron::to_string(scene).is_ok_and(|s| s.len() <= 256 * 1024) {
-                            *self = Self::Scene(scene.clone());
+                        if ron::to_string(&scene).is_ok_and(|s| s.len() <= 256 * 1024) {
+                            *self = Self::Scene(scene.into_owned());
                             choice = Some(Choice::Selected);
                         } else {
                             choice = Some(Choice::CopyFailed);
@@ -509,6 +509,7 @@ mod tests {
                 items: vec![nested(1900), nested(9000)],
                 looped: true,
                 limit_ms: 30_000,
+                ..Default::default()
             },
         );
         let opening = Intro::copy(&doc, "Intro").unwrap();

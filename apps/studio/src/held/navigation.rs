@@ -46,6 +46,29 @@ impl Editor {
         self.message.is_empty()
     }
 
+    pub(crate) fn take_button(&mut self, ui: &mut Ui) {
+        let ready = self.scene_id().is_some()
+            && !self.busy()
+            && !self.snapshot.paused
+            && !self.snapshot.suspension_requested
+            && !self.snapshot.blanked
+            && self.snapshot.schedule_pending == 0
+            && !self.held.drawing();
+        let name = self
+            .scene_id()
+            .map(|id| self.doc.scenes[id].name.as_str())
+            .unwrap_or_default();
+        if Icon::Play
+            .primary(ui, self.lang.t("studio-take"), ready)
+            .on_hover_text(format!("{} · {name}", self.lang.t(self.scene_target())))
+            .on_disabled_hover_text(self.lang.t("quick-busy"))
+            .clicked()
+        {
+            self.show_selected();
+            self.output = false;
+        }
+    }
+
     pub fn scene_actions(&mut self, ui: &mut Ui) {
         self.scene_arrows(ui);
         let Some(id) = self.scene_id() else { return };
@@ -56,7 +79,7 @@ impl Editor {
             && self
                 .held
                 .current()
-                .is_some_and(|s| !s.request.scene.same_content(scene));
+                .is_some_and(|s| !self.doc.matches_snapshot(id, &s.request.scene));
         let automatic = self
             .held
             .current()
@@ -66,7 +89,9 @@ impl Editor {
         } else {
             self.scene_target()
         };
-        if same && (!changed || automatic) {
+        if self.settings.defaults.studio_mode {
+            self.take_button(ui);
+        } else if same && (!changed || automatic) {
             if changed {
                 ui.add_sized([32., 26.], egui::Spinner::new().size(16.))
                     .on_hover_text(self.lang.t("live-edits-pending"));
@@ -99,18 +124,28 @@ impl Editor {
     }
 
     fn scene_arrows(&mut self, ui: &mut Ui) {
-        ui.add_enabled_ui(!self.busy() && !self.snapshot.paused, |ui| {
+        let studio = self.settings.defaults.studio_mode;
+        ui.add_enabled_ui(studio || (!self.busy() && !self.snapshot.paused), |ui| {
             for (forward, direction, key) in [
                 (false, -1., "deck-previous-scene"),
                 (true, 1., "deck-next-scene"),
             ] {
-                let Some(id) = self.adjacent_scene(forward) else {
+                let target = if studio {
+                    Held::default().adjacent(&self.doc, self.scene_id(), forward)
+                } else {
+                    self.adjacent_scene(forward)
+                };
+                let Some(id) = target else {
                     continue;
                 };
                 let hint = format!("{}\n{}", self.lang.t(key), self.doc.scenes[&id].name);
-                if arrow(ui, direction, &hint) && self.step_scene(forward) {
-                    self.select_library(id);
-                    self.output = true;
+                if arrow(ui, direction, &hint) {
+                    if studio {
+                        self.pick_scene(|editor| editor.select_library(id));
+                    } else if self.step_scene(forward) {
+                        self.select_library(id);
+                        self.output = true;
+                    }
                 }
             }
         });

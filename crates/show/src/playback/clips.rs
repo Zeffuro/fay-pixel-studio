@@ -29,12 +29,14 @@ impl<'a> Upload<'a> {
 
     pub(super) fn play(&self, output: &mut dyn ClipOutput) -> Result<Option<u8>> {
         if self.once {
-            output.play_once(self.frames).map_err(anyhow::Error::msg)?;
+            output
+                .play_once(self.frames)
+                .map_err(crate::playback::OutputFailure)?;
             Ok(None)
         } else {
-            output
+            Ok(output
                 .play_timed_clip(self.frames)
-                .map_err(anyhow::Error::msg)
+                .map_err(crate::playback::OutputFailure)?)
         }
     }
 }
@@ -145,7 +147,7 @@ impl Job {
         let mut lead_in = None;
         let mut pending = None;
         'playback: loop {
-            let (paused, skips, seek, align) = {
+            let (paused, skips, seek, align, events) = {
                 let mut state = self.hold_blank(
                     shared,
                     &mut snapshot,
@@ -159,6 +161,7 @@ impl Job {
                     std::mem::take(&mut state.skips),
                     state.seek.take(),
                     state.align.take(),
+                    state.has_events(),
                 )
             };
             if snapshot.blanked {
@@ -188,6 +191,32 @@ impl Job {
                 (clock.elapsed().as_millis() as u64).min(end_ms - snapshot.elapsed_ms)
             };
             clock += Duration::from_millis(delta);
+            // Start the transfer before the autonomous list wraps back to its first slot.
+            let handoff = snapshot.slots_active
+                && !events
+                && snapshot.slot_pending.is_none()
+                && !snapshot.paused
+                && !paused
+                && !interrupted
+                && !rebase
+                && skips == 0
+                && seek.is_none()
+                && end_ms == snapshot.duration_ms
+                && end_ms - snapshot.elapsed_ms - delta
+                    <= output.slot_exit_lead_ms().min(end_ms / 4)
+                && self.slots.as_ref().is_some_and(|plan| {
+                    plan.exits_to_live(
+                        snapshot.index,
+                        self.transport
+                            .current_sequence()
+                            .is_some_and(|seq| seq.looped()),
+                    )
+                });
+            let delta = if handoff {
+                end_ms - snapshot.elapsed_ms
+            } else {
+                delta
+            };
             let boundary = !rebase && !snapshot.paused && snapshot.elapsed_ms + delta >= end_ms;
             let return_cue = if interrupted && !paused && skips == 0 && seek.is_none() {
                 snapshot.slot_pending.take()
@@ -228,6 +257,7 @@ impl Job {
             let changed = current.is_none()
                 || skips > 0
                 || pos.index != snapshot.index
+                || (sought && self.project.playlist().transition.active())
                 || (boundary && pos.elapsed_ms == 0);
             let control = skips > 0 || paused != snapshot.paused || sought;
             let stored_cue = self.slots.as_ref().is_some_and(|p| p.stored(pos.index));
@@ -240,7 +270,12 @@ impl Job {
                 let name = &self.project.scenes[pos.scene_id].name;
                 current = Some(
                     self.project
-                        .prepare(registry, pos.scene_id)
+                        .prepare_clip_at(
+                            registry,
+                            self.transport.current_sequence().unwrap(),
+                            pos.index,
+                            pos.elapsed_ms,
+                        )
                         .with_context(|| name.clone())?,
                 );
                 snapshot.scene.clone_from(name);
@@ -379,20 +414,27 @@ impl Job {
                 } else if let Some(program) = program {
                     output
                         .send_program(&program)
-                        .map_err(anyhow::Error::msg)
+                        .map_err(crate::playback::OutputFailure)
                         .context("Panel program")?;
                     end_ms = pos.duration_ms;
                     snapshot.sent += 1;
                 } else if let Some(text) = text {
                     output
                         .send_text(&text)
-                        .map_err(anyhow::Error::msg)
+                        .map_err(crate::playback::OutputFailure)
                         .context("Panel text")?;
                     end_ms = pos.duration_ms;
                     snapshot.sent += 1;
                 } else if live_frames {
                     end_ms = pos.duration_ms;
-                    output.send(&frames[0].0).map_err(anyhow::Error::msg)?;
+                    let sent_at = Instant::now();
+                    if handoff {
+                        output.send_after_slots(&frames[0].0)
+                    } else {
+                        output.send(&frames[0].0)
+                    }
+                    .map_err(crate::playback::OutputFailure)?;
+                    snapshot.record_frame(sent_at);
                     last_frame = Some(frames[0].0.clone());
                     snapshot.sent += 1;
                 } else {
@@ -430,7 +472,7 @@ impl Job {
             {
                 output
                     .send_program(&program)
-                    .map_err(anyhow::Error::msg)
+                    .map_err(crate::playback::OutputFailure)
                     .context("Panel rhythm")?;
                 snapshot.sent += 1;
             }
@@ -447,12 +489,14 @@ impl Job {
                         .map_err(anyhow::Error::msg)?
                         .remove(0);
                     if last_frame.as_ref() != Some(&frame) {
+                        let sent_at = Instant::now();
                         output
                             .send_live(
                                 last_frame.as_ref().filter(|_| scene.smooth_frames()),
                                 &frame,
                             )
-                            .map_err(anyhow::Error::msg)?;
+                            .map_err(crate::playback::OutputFailure)?;
+                        snapshot.record_frame(sent_at);
                         last_frame = Some(frame);
                         snapshot.sent += 1;
                     }

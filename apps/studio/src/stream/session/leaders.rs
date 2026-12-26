@@ -14,6 +14,7 @@ pub(super) struct Leader {
 
 #[derive(Default)]
 struct Ranking {
+    total: u64,
     top: (u64, Leader),
     largest: (u64, Leader),
 }
@@ -41,6 +42,7 @@ impl Leaders {
             self.currency.clone_from(&currency);
         }
         let rank = self.ranking.entry(currency.clone()).or_default();
+        rank.total = rank.total.saturating_add(micros);
         let leader = |n: u64| Leader {
             name: e.name.clone(),
             amount: format!("{:.2}", n as f64 / 1_000_000.),
@@ -67,6 +69,11 @@ impl Leaders {
         if *sum > rank.top.0 {
             rank.top = (*sum, leader(*sum));
         }
+    }
+
+    pub fn total(&self) -> String {
+        let micros = self.ranking.get(&self.currency).map_or(0, |r| r.total);
+        format!("{:.2}", micros as f64 / 1_000_000.)
     }
 
     pub fn selected(&self) -> (Leader, Leader) {
@@ -136,12 +143,16 @@ fn leaders_separate_services_currencies_and_single_tips_and_reset() {
     send(Provider::YouTube, "5", "Max", 30., "USD");
     assert_eq!(vars.render(200), "Sam|5.30|EUR|TipeeeStream|Amy|4.50|2|0");
     send(Provider::Tipeee, "6", "Anonymous", 50., "EUR");
+    let total = registry.variables.compile("{donation.total}");
+    assert_eq!(total.render(20), "62.80");
     assert_eq!(
         vars.render(200),
         "Sam|5.30|EUR|TipeeeStream|Anonymous|50.00|6|0"
     );
     session.0.lock().unwrap().donations.leaders.currency = "USD".into();
+    assert_eq!(total.render(20), "30.00");
     assert_eq!(vars.render(200), "Max|30.00|USD|YouTube|Max|30.00|5|0");
     session.reset();
+    assert_eq!(total.render(20), "0.00");
     assert_eq!(vars.render(200), "|||||||0");
 }

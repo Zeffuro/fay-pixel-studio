@@ -5,10 +5,13 @@ mod expiry;
 mod idle;
 mod intro;
 mod order;
+mod queue;
 mod recent;
 mod rich;
 mod rules;
 mod session;
+mod simulation;
+pub(crate) use simulation::StreamSample;
 mod template;
 mod twitch;
 mod window;
@@ -18,6 +21,7 @@ use eframe::egui;
 pub(crate) use idle::IdleRequest;
 pub(crate) use intro::IntroTarget;
 use pixel_core::{Canvas, PreparedScene, Scene};
+use pixel_show::playback::history::{Decision, History, Ticket};
 use pixel_show::playback::{EnqueueResult, Interrupt, Playback, Snapshot};
 use pixel_stream::{Event, Feed, Kind, Provider, Router};
 use pixel_timeline::AlertPolicy;
@@ -27,10 +31,12 @@ use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
 struct Queued {
+    ticket: Ticket,
     event: Event,
     playback: u64,
     lifetime: Duration,
     wait: bool,
+    retry: bool,
     policy: AlertPolicy,
     priority: u8,
 }
@@ -49,6 +55,7 @@ impl Rule {
 }
 
 pub(crate) struct Alerts {
+    pub(crate) history: History,
     session: session::Session,
     emotes: pixel_stream::emotes::Emotes,
     sample_mod: bool,
@@ -98,6 +105,7 @@ impl Alerts {
     pub fn new(mut rules: Rules) -> Self {
         rules::migrate(&mut rules);
         Self {
+            history: Default::default(),
             session: Default::default(),
             emotes: Default::default(),
             sample_mod: true,
@@ -166,149 +174,6 @@ impl Alerts {
         self.receive_live(e, snapshot, false);
     }
 
-    fn receive_live(&mut self, e: Event, snapshot: &Snapshot, match_live: bool) {
-        self.session.record(&e);
-        if self.router.accept(&e) {
-            self.recent.push_front(e.clone());
-            self.recent.truncate(20);
-        }
-        let Some(rule) = self.rules.get(&route(e.provider, e.kind)) else {
-            return;
-        };
-        let lifetime = rule.lifetime();
-        if !self.armed
-            || !allowed(&self.allowed, e.provider)
-            || !policy_applies(rule.policy, snapshot)
-            || e.received_at < self.accept_after
-            || !rule.applies(&e)
-            || e.received_at.elapsed() >= lifetime
-            || !self.output_router.accept(&e)
-        {
-            return;
-        }
-        let priority = rule.priority;
-        self.pending.retain(|q| {
-            q.event.received_at.elapsed() < q.lifetime && q.playback == snapshot.playback_id
-        });
-        let blocked = |q: &Queued| {
-            q.wait
-                || (match_live
-                    && self
-                        .rules
-                        .get(&route(q.event.provider, q.event.kind))
-                        .is_some_and(|r| r.hold_during_match))
-        };
-        let ready =
-            rule.policy != AlertPolicy::WaitForCue && !(match_live && rule.hold_during_match);
-        if e.kind == Kind::Chat
-            && self
-                .pending
-                .iter()
-                .filter(|q| !ready || !blocked(q))
-                .count()
-                >= 5
-        {
-            return;
-        }
-        rich::loading(&e, rule, &mut self.emotes);
-        let pos = self
-            .pending
-            .iter()
-            .position(|q| q.priority < priority)
-            .unwrap_or(self.pending.len());
-        self.pending.insert(
-            pos,
-            Queued {
-                event: e,
-                playback: snapshot.playback_id,
-                lifetime,
-                wait: rule.policy == AlertPolicy::WaitForCue,
-                policy: rule.policy,
-                priority,
-            },
-        );
-        if self.pending.len() > 16 {
-            let drop = self.pending.iter().rposition(blocked).unwrap_or(16);
-            self.pending.remove(drop);
-        }
-    }
-
-    #[cfg(test)]
-    fn next(&mut self, s: &Snapshot, match_live: bool) -> Option<Event> {
-        let index = self.next_index(s, match_live)?;
-        self.pending.remove(index).map(|q| q.event)
-    }
-
-    fn next_index(&mut self, s: &Snapshot, match_live: bool) -> Option<usize> {
-        let now = Instant::now();
-        let boundary = self.previous.0 == s.playback_id
-            && (self.previous.1 != s.index
-                || self.previous.2 > s.elapsed_ms
-                || self.previous.3 != s.schedule_cue
-                || (self.previous.4 && s.schedule_pending == 0));
-        self.previous = (
-            s.playback_id,
-            s.index,
-            s.elapsed_ms,
-            s.schedule_cue,
-            s.schedule_pending > 0,
-        );
-        self.pending.retain_mut(|q| {
-            q.wait &= !boundary;
-            self.armed
-                && policy_applies(q.policy, s)
-                && q.playback == s.playback_id
-                && now.duration_since(q.event.received_at) < q.lifetime
-                && self
-                    .rules
-                    .get(&route(q.event.provider, q.event.kind))
-                    .is_some_and(|r| r.policy == q.policy && r.applies(&q.event))
-        });
-        if s.paused
-            || s.uploading
-            || self
-                .last_dispatch
-                .is_some_and(|at| at.elapsed() < Duration::from_millis(300))
-        {
-            return None;
-        }
-        self.pending.iter().position(|q| {
-            let rule = &self.rules[&route(q.event.provider, q.event.kind)];
-            !q.wait
-                && !(match_live && rule.hold_during_match)
-                && !(q.event.received_at.elapsed() < Duration::from_millis(1500)
-                    && rule.expiry != 1
-                    && rich::loading(&q.event, rule, &mut self.emotes))
-        })
-    }
-
-    fn enqueue_live(&mut self, index: usize, alert: Interrupt, player: &Playback) {
-        let q = &self.pending[index];
-        let e = &q.event;
-        let rule = &self.rules[&route(e.provider, e.kind)];
-        let sender = self
-            .senders
-            .entry((e.provider, Some(e.kind)))
-            .or_insert_with(|| player.interrupts());
-        let batch = rule.sequence(alert);
-        let remaining = q
-            .lifetime
-            .min(rule.lifetime())
-            .saturating_sub(e.received_at.elapsed());
-        let result = sender.try_enqueue(q.playback, batch, q.priority, remaining);
-        if result != EnqueueResult::Rejected {
-            self.last_dispatch = Some(Instant::now());
-        }
-        if result != EnqueueResult::Busy {
-            self.pending.remove(index);
-            self.notice = if result == EnqueueResult::Queued {
-                "stream-queued"
-            } else {
-                "quick-busy"
-            };
-        }
-    }
-
     fn dispatch(&mut self, e: &Event, alert: Interrupt, player: &Playback, id: u64) {
         let rule = &self.rules[&route(e.provider, e.kind)];
         let batch = rule.sequence(alert);
@@ -353,9 +218,13 @@ impl Editor {
         let state = &mut self.stream;
         if state.allowed != sources {
             state.allowed = sources;
-            state
-                .pending
-                .retain(|q| allowed(&state.allowed, q.event.provider));
+            state.pending.retain(|q| {
+                let keep = allowed(&state.allowed, q.event.provider);
+                if !keep {
+                    q.ticket.set(Decision::Skipped("history-filtered"));
+                }
+                keep
+            });
             for (&(provider, kind), sender) in &state.senders {
                 if kind.is_some() && !allowed(&state.allowed, provider) {
                     sender.cancel_own()
@@ -424,11 +293,16 @@ impl Editor {
                 if self.snapshot.playing {
                     state.enqueue_live(index, alert, &self.player);
                 } else {
-                    let event = state.pending.remove(index).unwrap().event;
-                    self.idle_stream(event, alert);
+                    let q = state.pending.remove(index).unwrap();
+                    self.idle_stream(q.event, alert, q.ticket);
                 }
             } else {
-                state.pending.remove(index);
+                state
+                    .pending
+                    .remove(index)
+                    .unwrap()
+                    .ticket
+                    .set(Decision::Failed);
                 state.notice = "stream-invalid";
             }
         }

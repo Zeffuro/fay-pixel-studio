@@ -1,6 +1,6 @@
 use super::*;
 use crate::i18n::Language;
-use egui::{Context, Event, FullOutput, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape};
+use egui::{Context, Event, FullOutput, Pos2, RawInput, Rect, Shape};
 
 fn fixtures() -> Vec<Row> {
     [
@@ -102,22 +102,8 @@ fn find(frame: &FullOutput, label: &str) -> Option<Pos2> {
 }
 
 fn click(ctx: &Context, list: &mut MatchList, pos: Pos2) {
-    for pressed in [true, false] {
-        frame(
-            ctx,
-            list,
-            vec![
-                Event::PointerMoved(pos),
-                Event::PointerButton {
-                    pos,
-                    pressed,
-                    button: PointerButton::Primary,
-                    modifiers: Modifiers::NONE,
-                },
-            ],
-            "2",
-            true,
-        );
+    for events in crate::test_ui::primary_click(pos) {
+        frame(ctx, list, events, "2", true);
     }
 }
 

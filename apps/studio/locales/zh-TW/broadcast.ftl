@@ -1,0 +1,16 @@
+obs-leds = LED 預覽
+obs-alpha = 透明背景
+obs-copy = 複製 URL
+obs-drag = 新增至 OBS…
+obs-tip = 每個連結都會新增獨立的來源。切換樣式時請隱藏原本的來源。
+obs-source = 與 OBS 共用輸出
+obs-how = 將一個連結拖曳到 OBS 預覽區。
+obs-pixels = 像素
+obs-black = 黑色背景
+obs-copied = 已複製連結
+obs-remember = 記住密碼
+obs-forget = 忘記密碼
+obs-saved = 使用已儲存的密碼
+obs-map-error = 無法讀取或儲存此設定檔的場景連結。
+obs-session = 儲存需要 Studio 設定檔和 OBS 場景 ID。
+obs-port = 連接埠

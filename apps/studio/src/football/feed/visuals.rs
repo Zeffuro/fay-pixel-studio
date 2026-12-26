@@ -42,6 +42,7 @@ impl Visual {
             Self::Snapshot(_) => "live-scene",
         };
         let mut pick = false;
+        let failed = ui.make_persistent_id((step.label(), "copy-error"));
         egui::ComboBox::from_id_salt(step.label())
             .selected_text(t(label))
             .width(132.)
@@ -56,15 +57,20 @@ impl Visual {
                 if !project.scenes.is_empty() {
                     ui.separator();
                     ui.weak(t("live-copy-scene"));
-                    for scene in project.scenes.values() {
+                    for (id, scene) in &project.scenes {
                         let selected =
-                            matches!(self, Self::Snapshot(existing) if existing == scene);
+                            matches!(self, Self::Snapshot(existing) if project.matches_snapshot(id,existing));
                         if ui.selectable_label(selected, &scene.name).clicked() {
-                            *self = Self::Snapshot(scene.clone());
+                            let copy=super::conditions::Rule::copy_scene(project,id);
+                            ui.data_mut(|d| d.insert_temp(failed,copy.is_none()));
+                            if let Some(copy)=copy { *self = Self::Snapshot(copy); }
                         }
                     }
                 }
             });
+        if ui.data(|d| d.get_temp::<bool>(failed)).unwrap_or_default() {
+            ui.colored_label(ui.visuals().warn_fg_color, t("conditions-copy-error"));
+        }
         if let Self::Snapshot(scene) = self {
             ui.label(&scene.name).on_hover_text(t("live-scene-hint"));
         }
@@ -439,35 +445,39 @@ impl Visuals {
         let t = |key| lang.t(key);
         let mut test = None;
         let mut video = None;
-        ui.collapsing(t("live-visuals"), |ui| {
-            for (step, choice) in [
-                (Step::Intro, &mut self.intro),
-                (Step::Score, &mut self.score),
-                (Step::Kickoff, &mut self.kickoff),
-                (Step::Half, &mut self.half),
-                (Step::End, &mut self.end),
-            ] {
-                ui.horizontal_wrapped(|ui| {
-                    let width = ui.available_width();
-                    let label = ui.label(t(step.label()));
-                    if width >= 270. {
-                        ui.add_space((114. - label.rect.width()).max(0.));
-                    }
-                    if let Some(path) = choice.select(ui, lang, step, project) {
-                        video = Some(path);
-                    }
-                    if ui
-                        .add_enabled(ready, egui::Button::new(t("live-try")))
-                        .clicked()
+        eframe::egui::CollapsingHeader::new(t("live-visuals"))
+            .default_open(true)
+            .show(ui, |ui| {
+                for (step, choice) in [
+                    (Step::Intro, &mut self.intro),
+                    (Step::Score, &mut self.score),
+                    (Step::Kickoff, &mut self.kickoff),
+                    (Step::Half, &mut self.half),
+                    (Step::End, &mut self.end),
+                ] {
+                    ui.horizontal_wrapped(|ui| {
+                        let width = ui.available_width();
+                        let label = ui.label(t(step.label()));
+                        if width >= 270. {
+                            ui.add_space((114. - label.rect.width()).max(0.));
+                        }
+                        if let Some(path) = choice.select(ui, lang, step, project) {
+                            video = Some(path);
+                        }
+                        if ui
+                            .add_enabled(ready, egui::Button::new(t("live-try")))
+                            .clicked()
+                        {
+                            test = Some(step);
+                        }
+                    });
+                    if step == Step::Intro
+                        && matches!(choice, Visual::Image(_) | Visual::Snapshot(_))
                     {
-                        test = Some(step);
+                        self.intro_options.ui(ui, lang, choice);
                     }
-                });
-                if step == Step::Intro && matches!(choice, Visual::Image(_) | Visual::Snapshot(_)) {
-                    self.intro_options.ui(ui, lang, choice);
                 }
-            }
-        });
+            });
         if [
             &self.intro,
             &self.score,

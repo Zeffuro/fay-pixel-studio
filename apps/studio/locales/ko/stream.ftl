@@ -71,6 +71,7 @@ var-donation-amount = 최근 후원액
 var-donation-currency = 최근 후원 통화
 var-donation-message = 최근 후원 메시지
 var-donation-service = 최근 후원 서비스
+var-donation-total = 세션 합계(선택한 통화)
 var-donation-count = 이번 세션 후원 수
 stream-sample = 테스트 데이터
 stream-sample-message = 메시지

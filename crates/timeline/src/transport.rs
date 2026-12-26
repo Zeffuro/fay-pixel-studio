@@ -168,6 +168,10 @@ impl Transport {
             .or(self.base.as_mut())
     }
 
+    pub fn current_sequence(&self) -> Option<&Sequence> {
+        self.active().map(|(cursor, _)| &cursor.sequence)
+    }
+
     pub fn current(&self) -> Option<Position<'_>> {
         let (cursor, kind) = self.active()?;
         let item = &cursor.sequence.items[cursor.index];

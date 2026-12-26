@@ -1,4 +1,5 @@
 mod transition;
+use super::Decision;
 use super::{EventOutput, Interrupt, Pending, Resume, SequenceEnd};
 use crate::playback::{Job, Shared, Snapshot, State, clips::LiveRhythm, collect_status};
 use anyhow::{Context, Result};
@@ -165,6 +166,9 @@ impl Job {
                     if !valid(&state) {
                         continue;
                     }
+                    if let Showing::Timed(p, ..) = &showing {
+                        p.record(Decision::Failed);
+                    }
                     snapshot.error = Some(format!("{}: {error:#}", source.name));
                     if let Showing::Scheduled(_) = &showing {
                         state.schedule.pop_front();
@@ -233,6 +237,7 @@ impl Job {
                 }
                 if first && let Showing::Timed(p, ..) = &showing {
                     if p.queued.elapsed() >= p.lifetime {
+                        p.record(Decision::Expired);
                         state.events.retain(|p| p.priority != u8::MAX);
                         break;
                     }
@@ -298,44 +303,58 @@ impl Job {
                         });
                     }
                     drop(state);
-                    if let Some(slot) = slot {
-                        panel
-                            .play_slots(&[slot])
-                            .map_err(anyhow::Error::msg)
-                            .context("Event recall")?;
-                    } else if let Some(program) = update.as_ref().or(program.as_ref()) {
-                        panel
-                            .send_program(program)
-                            .map_err(anyhow::Error::msg)
-                            .context("Panel program")?;
-                        snapshot.sent += 1;
-                    } else if live {
-                        panel
-                            .send_live(
-                                last_frame.as_ref().filter(|_| scene.smooth_frames()),
-                                &frames[0],
-                            )
-                            .map_err(anyhow::Error::msg)
-                            .context("Event frame")?;
-                        last_frame = frames.pop();
-                        snapshot.sent += 1;
-                    } else if let Some(text) = &text {
-                        panel
-                            .send_text(text)
-                            .map_err(anyhow::Error::msg)
-                            .context("Panel text")?;
-                        snapshot.sent += 1;
-                    } else {
-                        snapshot.recalled_slot = upload.play(*panel).context("Event playback")?;
-                        snapshot.sent += 1;
+                    let sent = (|| -> Result<()> {
+                        if let Some(slot) = slot {
+                            panel
+                                .play_slots(&[slot])
+                                .map_err(crate::playback::OutputFailure)
+                                .context("Event recall")?;
+                            snapshot.recalled_slot = Some(slot);
+                        } else if let Some(program) = update.as_ref().or(program.as_ref()) {
+                            panel
+                                .send_program(program)
+                                .map_err(crate::playback::OutputFailure)
+                                .context("Panel program")?;
+                            snapshot.sent += 1;
+                        } else if live {
+                            let sent_at = Instant::now();
+                            panel
+                                .send_live(
+                                    last_frame.as_ref().filter(|_| scene.smooth_frames()),
+                                    &frames[0],
+                                )
+                                .map_err(crate::playback::OutputFailure)
+                                .context("Event frame")?;
+                            snapshot.record_frame(sent_at);
+                            last_frame = frames.pop();
+                            snapshot.sent += 1;
+                        } else if let Some(text) = &text {
+                            panel
+                                .send_text(text)
+                                .map_err(crate::playback::OutputFailure)
+                                .context("Panel text")?;
+                            snapshot.sent += 1;
+                        } else {
+                            snapshot.recalled_slot =
+                                upload.play(*panel).context("Event playback")?;
+                            snapshot.sent += 1;
+                        }
+                        if first && (slot.is_some() || snapshot.recalled_slot.is_some()) {
+                            shared.wait_for_slot(
+                                self.id,
+                                self.recalled_clock(panel.slot_clock())?,
+                                valid,
+                            );
+                        }
+                        Ok(())
+                    })();
+                    if sent.is_err()
+                        && first
+                        && let Showing::Timed(p, ..) = &showing
+                    {
+                        p.record(Decision::Failed);
                     }
-                    if first && (slot.is_some() || snapshot.recalled_slot.is_some()) {
-                        shared.wait_for_slot(
-                            self.id,
-                            self.recalled_clock(panel.slot_clock())?,
-                            valid,
-                        );
-                    }
+                    sent?;
                     snapshot.uploading = false;
                     state = shared.state.lock().unwrap();
                     if state.id == self.id {
@@ -365,10 +384,17 @@ impl Job {
                     collect_status(snapshot, outputs);
                 }
                 state.snapshot = snapshot.clone();
+                if first && let Showing::Timed(p, ..) = &showing {
+                    p.record(Decision::Started);
+                }
                 first = false;
                 let remaining = duration.saturating_sub(position + start.elapsed());
                 let wait = if animated || duration_ms.is_none() || snapshot.scheduled {
                     remaining.min(Duration::from_millis(50))
+                } else if matches!(output, EventOutput::Stream(_))
+                    && snapshot.routes.iter().any(|r| r.busy || r.pending)
+                {
+                    remaining.min(Duration::from_millis(100))
                 } else {
                     remaining
                 };

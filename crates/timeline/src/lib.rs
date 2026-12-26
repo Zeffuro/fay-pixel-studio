@@ -21,6 +21,8 @@ pub struct Playlist {
     pub looped: bool,
     #[serde(default)]
     pub limit_ms: u64,
+    #[serde(default, skip_serializing_if = "pixel_core::Transition::is_default")]
+    pub transition: pixel_core::Transition,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +62,11 @@ impl Sequence {
 
     pub fn looped(&self) -> bool {
         self.looped
+    }
+
+    pub fn with_looped(mut self, looped: bool) -> Self {
+        self.looped = looped;
+        self
     }
 }
 

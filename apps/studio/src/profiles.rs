@@ -59,13 +59,17 @@ impl Profiles {
         self.dialog.is_some() || self.transfer.is_some()
     }
 
+    pub fn obs_path(&self) -> Option<PathBuf> {
+        self.managed_path().map(|p| p.with_extension("obs.json"))
+    }
+
     pub fn schedule_path(&self) -> Option<PathBuf> {
+        self.managed_path().map(|p| p.with_extension("fired.json"))
+    }
+
+    fn managed_path(&self) -> Option<PathBuf> {
         (self.managed && self.owns_lock())
-            .then(|| {
-                self.path(self.catalog.ids[self.catalog.active])
-                    .ok()
-                    .map(|p| p.with_extension("fired.json"))
-            })
+            .then(|| self.path(self.catalog.ids[self.catalog.active]).ok())
             .flatten()
     }
 
@@ -412,6 +416,7 @@ impl Editor {
                 self.saved = self.doc.clone();
                 self.message.clear();
                 if action == Action::Copy {
+                    self.broadcast.reset_automation();
                     self.save_schedule_history();
                 }
             }

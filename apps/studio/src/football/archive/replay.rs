@@ -379,6 +379,19 @@ pub(super) fn event_text(e: &Event) -> String {
     parts.join("  ")
 }
 
+fn insert_snapshot(doc: &mut Project, mut scene: pixel_core::Scene) -> anyhow::Result<String> {
+    for layer in &mut scene.layers {
+        if layer.kind == "scene" {
+            let child = layer
+                .component
+                .take()
+                .ok_or_else(|| anyhow::anyhow!("Missing replay scene"))?;
+            layer.settings = serde_json::json!({"id":insert_snapshot(doc,*child)?});
+        }
+    }
+    Ok(doc.insert_scene(scene))
+}
+
 pub(super) fn append(doc: &mut Project, key: &str, clips: &[Interrupt]) -> anyhow::Result<()> {
     anyhow::ensure!(
         !clips.is_empty() && doc.playlists.contains_key(key),
@@ -386,15 +399,13 @@ pub(super) fn append(doc: &mut Project, key: &str, clips: &[Interrupt]) -> anyho
     );
     let mut candidate = doc.clone();
     for cue in clips {
-        let id = candidate.insert_scene(cue.scene.clone());
+        let id = insert_snapshot(&mut candidate, cue.scene.clone())?;
         candidate.playlists.get_mut(key).unwrap().items.push(Cue {
             target: Target::Scene(id),
             duration_ms: cue.duration_ms,
         });
     }
-    for id in candidate.playlists.keys() {
-        pixel_timeline::compile(&candidate.playlists, id)?;
-    }
+    candidate.validate()?;
     anyhow::ensure!(candidate.fits_project_file(), "Project exceeds 8 MiB");
     *doc = candidate;
     Ok(())
@@ -410,6 +421,40 @@ mod timing;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replay_import_preserves_frozen_children_when_ids_are_reused() -> anyhow::Result<()> {
+        let mut doc = Project::default();
+        let child = doc.insert_scene(pixel_core::Scene {
+            name: "Original".into(),
+            layers: vec![],
+        });
+        let parent = doc.insert_scene(pixel_core::Scene {
+            name: "Goal".into(),
+            layers: vec![],
+        });
+        doc.add_component(&parent, &child)?;
+        let mut cue = Interrupt {
+            scene: doc.resolved_scene(&parent)?.into_owned(),
+            duration_ms: 1200,
+            slot: None,
+        };
+        doc.scenes.get_mut(&child).unwrap().name = "Edited".into();
+        let list = doc.selected.clone();
+        append(&mut doc, &list, &[cue.clone()])?;
+        doc.validate()?;
+        let Target::Scene(id) = &doc.playlist().items.last().unwrap().target else {
+            panic!()
+        };
+        let copy = doc.scenes[id].layers[0].component_id().unwrap();
+        assert_ne!(copy, child);
+        assert_eq!(doc.scenes[copy].name, "Original");
+        cue.scene.layers[0].component = None;
+        let saved = doc.clone();
+        assert!(append(&mut doc, &list, &[cue]).is_err());
+        assert!(doc == saved);
+        Ok(())
+    }
 
     #[test]
     fn replay_does_not_spoil_extra_time_or_send_excluded_boards() {

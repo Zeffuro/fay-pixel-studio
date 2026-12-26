@@ -1366,7 +1366,7 @@ checksum = "caf1079563223d5d59d83c85886a56e586cfd5c1a26292e971a0fa266531ac5a"
 
 [[package]]
 name = "fay-pixel-studio"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -1405,6 +1405,7 @@ dependencies = [
  "tar",
  "tempfile",
  "tray-icon",
+ "tungstenite",
  "unic-langid",
  "url",
  "wgpu",
@@ -1416,7 +1417,7 @@ dependencies = [
 
 [[package]]
 name = "fay-player"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "gif",
@@ -3333,7 +3334,7 @@ dependencies = [
 
 [[package]]
 name = "pixel-bk-light"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "btleplug",
@@ -3352,7 +3353,7 @@ dependencies = [
 
 [[package]]
 name = "pixel-core"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -3361,14 +3362,14 @@ dependencies = [
 
 [[package]]
 name = "pixel-drop-position"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "pixel-football"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -3383,14 +3384,14 @@ dependencies = [
 
 [[package]]
 name = "pixel-http"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "ureq",
 ]
 
 [[package]]
 name = "pixel-outputs"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "pixel-core",
  "serde",
@@ -3398,7 +3399,7 @@ dependencies = [
 
 [[package]]
 name = "pixel-show"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "pixel-core",
@@ -3410,7 +3411,7 @@ dependencies = [
 
 [[package]]
 name = "pixel-sources"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -3425,7 +3426,7 @@ dependencies = [
 
 [[package]]
 name = "pixel-stream"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "base64",
  "chrono",
@@ -3445,8 +3446,9 @@ dependencies = [
 
 [[package]]
 name = "pixel-timeline"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
+ "pixel-core",
  "serde",
  "serde_json",
 ]

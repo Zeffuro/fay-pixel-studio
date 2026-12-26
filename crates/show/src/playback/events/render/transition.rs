@@ -155,7 +155,7 @@ impl Job {
                 drop(state);
                 panel
                     .send(&frames[0])
-                    .map_err(anyhow::Error::msg)
+                    .map_err(crate::playback::OutputFailure)
                     .context("Sequence clear")?;
                 snapshot.sent += 1;
                 state = shared.state.lock().unwrap();

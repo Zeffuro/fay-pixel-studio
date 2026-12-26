@@ -227,7 +227,7 @@ impl<T: Channel> Session<T> {
                 Request::Program(PanelProgram::Clock { .. }) | Request::ClockTrial(_) => {
                     let reply = self.link.wait(|n| status(n, &packet));
                     if let Ok(result) = timeout(Duration::from_millis(700), reply).await {
-                        // A negative clock reply completes a trial. Transport failures still poison the session.
+                        // A rejected clock trial leaves the connection usable.
                         if matches!(request, Request::ClockTrial(_))
                             && let Err(error) = &result
                             && matches!(

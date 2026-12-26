@@ -106,7 +106,10 @@ impl Editor {
             return false;
         }
         match delete_playlist(&mut self.doc, name, expected) {
-            Ok(()) => self.select(0),
+            Ok(()) => {
+                self.select(0);
+                self.prune_obs_links();
+            }
             Err(error) => self.message = error.to_string(),
         }
         true

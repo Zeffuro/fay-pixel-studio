@@ -32,6 +32,17 @@ struct Sample {
     start: f64,
 }
 
+fn demo_fixture(kickoff_unix: i64) -> Fixture {
+    Fixture {
+        home: "AZ".into(),
+        away: "FEY".into(),
+        home_name: "AZ".into(),
+        away_name: "Feyenoord".into(),
+        kickoff_unix,
+        ..Default::default()
+    }
+}
+
 impl Preview {
     pub(in crate::football) fn show(
         &mut self,
@@ -50,14 +61,7 @@ impl Preview {
             });
             let unix = chrono::Utc::now().timestamp();
             let game = next(rows, unix);
-            let demo = Fixture {
-                home: "AZ".into(),
-                away: "FEY".into(),
-                home_name: "AZ".into(),
-                away_name: "Feyenoord".into(),
-                kickoff_unix: unix - unix.rem_euclid(60) + 3600,
-                ..Default::default()
-            };
+            let demo = demo_fixture(unix - unix.rem_euclid(60) + 3600);
             let current = game.unwrap_or(&demo);
             ui.push_id(self.clock, |ui| {
                 if self.clock {
@@ -149,6 +153,42 @@ impl Sample {
     }
 }
 
+fn text_controls(
+    ui: &mut Ui,
+    lang: &I18n,
+    (font, default_font): (&mut String, String),
+    (size, default_size): (&mut u8, u8),
+    (color, default_color): (&mut [u8; 3], [u8; 3]),
+) {
+    property(
+        ui,
+        lang,
+        "face",
+        "fixture-font",
+        Control::Choice(&pixel_sources::CLOCK_FONTS[1..]),
+        font,
+        default_font,
+    );
+    property(
+        ui,
+        lang,
+        "size",
+        "fixture-size",
+        Control::Number(0, 64),
+        size,
+        default_size,
+    );
+    property(
+        ui,
+        lang,
+        "color",
+        "fixture-color",
+        Control::Color,
+        color,
+        default_color,
+    );
+}
+
 impl Notice {
     fn controls(&mut self, ui: &mut Ui, lang: &I18n, game: &Fixture) {
         let defaults = Self::default();
@@ -213,32 +253,12 @@ impl Notice {
                 self.speed_tenths = defaults.speed_tenths;
             }
         });
-        property(
+        text_controls(
             ui,
             lang,
-            "face",
-            "fixture-font",
-            Control::Choice(&pixel_sources::CLOCK_FONTS[1..]),
-            &mut self.font,
-            defaults.font,
-        );
-        property(
-            ui,
-            lang,
-            "size",
-            "fixture-size",
-            Control::Number(0, 64),
-            &mut self.size,
-            defaults.size,
-        );
-        property(
-            ui,
-            lang,
-            "color",
-            "fixture-color",
-            Control::Color,
-            &mut self.color,
-            defaults.color,
+            (&mut self.font, defaults.font),
+            (&mut self.size, defaults.size),
+            (&mut self.color, defaults.color),
         );
         if ui.small_button(lang.t("fixture-reset")).clicked() {
             alert_template::discard(ui, id);
@@ -264,14 +284,7 @@ impl crate::football::live::LiveMatch {
         if custom {
             let mut notice: Notice = serde_json::from_value(settings["notice"].clone())
                 .unwrap_or_else(|_| self.options.prematch.notice.clone());
-            let sample = Fixture {
-                home: "AZ".into(),
-                away: "FEY".into(),
-                home_name: "AZ".into(),
-                away_name: "Feyenoord".into(),
-                kickoff_unix: 1_800_000_000,
-                ..Default::default()
-            };
+            let sample = demo_fixture(1_800_000_000);
             notice.controls(ui, lang, &sample);
             if !settings.is_object() {
                 *settings = serde_json::json!({});
@@ -295,32 +308,12 @@ impl Clock {
             &mut self.caption,
             defaults.caption,
         );
-        property(
+        text_controls(
             ui,
             lang,
-            "face",
-            "fixture-font",
-            Control::Choice(&pixel_sources::CLOCK_FONTS[1..]),
-            &mut self.font,
-            defaults.font,
-        );
-        property(
-            ui,
-            lang,
-            "size",
-            "fixture-size",
-            Control::Number(0, 64),
-            &mut self.size,
-            defaults.size,
-        );
-        property(
-            ui,
-            lang,
-            "color",
-            "fixture-color",
-            Control::Color,
-            &mut self.color,
-            defaults.color,
+            (&mut self.font, defaults.font),
+            (&mut self.size, defaults.size),
+            (&mut self.color, defaults.color),
         );
         property(
             ui,

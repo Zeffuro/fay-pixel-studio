@@ -142,22 +142,21 @@ impl Controls {
         leds.draw(&painter, rect.shrink(4.), size.0 as usize, &canvas.rgb);
     }
 
-    pub fn ui(
+    pub(super) fn recent(
         &mut self,
         ui: &mut Ui,
         lang: &I18n,
-        report: &feed::Report,
+        game: &Fixture,
+        summary: &pixel_football::live::Summary,
         options: &feed::Options,
-        ready: bool,
-    ) -> Option<Action> {
-        let t = |key| lang.t(key);
-        if report.details_failed {
-            ui.weak(t("live-history-error"));
-        }
-        if let (Some(game), Some(summary)) = (&report.game, &report.summary)
-            && !summary.events.is_empty()
-        {
-            ui.collapsing(t("live-history"), |ui| {
+    ) {
+        ui.strong(lang.t("live-history"));
+        let height = crate::football::rows::row_height(ui) + ui.spacing().item_spacing.y;
+        egui::ScrollArea::vertical()
+            .id_salt(("recent-plays", &game.id))
+            .max_height(3. * height)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
                 for (index, play) in summary.events.iter().enumerate().rev().take(15) {
                     let row = crate::football::rows::EventRow::new(
                         lang,
@@ -188,7 +187,17 @@ impl Controls {
                     }
                 }
             });
-        }
+    }
+
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        lang: &I18n,
+        report: &feed::Report,
+        options: &feed::Options,
+        ready: bool,
+    ) -> Option<Action> {
+        let t = |key| lang.t(key);
         ui.strong(t("lineup-title"));
         let offline = self.rehearsal.is_some();
         let (game, sides) = if let Some(live) = rehearsal::published(report) {
@@ -346,9 +355,7 @@ impl Editor {
         let report = self.live_match.feed.report();
         let shown = self.play_lineup(&report, Action::Live(players, None));
         if !shown {
-            self.live_match.archive = false;
-            self.live_match.live = true;
-            self.focus = Some(Tab::Football);
+            self.open_football(crate::football::Page::Live);
             self.message = self.lang.t("deck-lineup-setup");
         }
         shown

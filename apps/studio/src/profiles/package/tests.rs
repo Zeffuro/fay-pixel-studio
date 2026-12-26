@@ -42,6 +42,15 @@ fn backup_restores_disarmed_project_with_independent_copies_and_reuses_links() -
     let dest = tempdir()?;
     let archive = dest.path().join("backup.faypack");
     let mut original = fixture(source.path())?;
+    original
+        .scene_library
+        .folders
+        .extend(["Empty".into(), "Media".into()]);
+    original
+        .scene_library
+        .assignments
+        .insert("scene-1".into(), "Media".into());
+    original.scene_library.favorites.insert("scene-1".into());
     export(&original, &Scope::Backup, &archive)?;
     source.close()?;
     let output = dest.path().join("imports");

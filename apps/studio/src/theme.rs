@@ -142,6 +142,47 @@ pub fn preset_names(lang: &I18n) -> String {
     names
 }
 
+pub(crate) fn section_tab(ui: &mut Ui, selected: bool, label: egui::RichText) -> egui::Response {
+    let button = if selected {
+        egui::Button::new(label.strong().color(on_accent(ui))).fill(accent(ui))
+    } else {
+        egui::Button::new(label)
+    };
+    ui.add(
+        button
+            .selected(selected)
+            .corner_radius(3)
+            .min_size(egui::vec2(0., 26.)),
+    )
+}
+
+pub(crate) fn sub_tab(ui: &mut Ui, selected: bool, label: String) -> egui::Response {
+    let response = ui.selectable_label(selected, label);
+    if selected {
+        ui.painter().hline(
+            response.rect.shrink(3.).x_range(),
+            response.rect.bottom(),
+            (2., accent(ui)),
+        );
+    }
+    response
+}
+
+pub(crate) fn tab_value<T: PartialEq>(
+    ui: &mut Ui,
+    current: &mut T,
+    value: T,
+    title: impl Into<egui::RichText>,
+) -> Response {
+    let selected = *current == value;
+    let mut response = section_tab(ui, selected, title.into());
+    if !selected && response.clicked() {
+        *current = value;
+        response.mark_changed();
+    }
+    response
+}
+
 pub fn accent(ui: &Ui) -> Color32 {
     ui.visuals().selection.stroke.color
 }
@@ -182,7 +223,11 @@ fn readable(color: Color32, toward: Color32, against: Color32, ratio: f32) -> Co
         .unwrap_or(toward)
 }
 
-pub(crate) fn hex_rgb(input: &str) -> Option<[u8; 3]> {
+pub(crate) fn hex_label([r, g, b]: [u8; 3]) -> String {
+    format!("#{r:02X}{g:02X}{b:02X}")
+}
+
+fn hex_rgb(input: &str) -> Option<[u8; 3]> {
     let digits = input.strip_prefix('#').unwrap_or(input);
     if !matches!(digits.len(), 3 | 6) || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
@@ -191,20 +236,21 @@ pub(crate) fn hex_rgb(input: &str) -> Option<[u8; 3]> {
     Some([color.r(), color.g(), color.b()])
 }
 
-fn hex_editor(ui: &mut Ui, preset: Preset, role: Role, lang: &I18n, rgb: &mut [u8; 3]) {
-    let id = ui.make_persistent_id((preset, role));
+pub(crate) fn hex_editor(ui: &mut Ui, lang: &I18n, rgb: &mut [u8; 3], id: egui::Id, width: f32) {
     let mut draft = ui
-        .data_mut(|data| data.remove_temp::<String>(id))
-        .unwrap_or_else(|| format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]));
+        .data_mut(|data| data.remove_temp::<([u8; 3], String)>(id))
+        .filter(|(source, _)| source == rgb)
+        .map(|(_, text)| text)
+        .unwrap_or_else(|| hex_label(*rgb));
     let response = ui.add(
         egui::TextEdit::singleline(&mut draft)
             .id(id)
             .font(egui::TextStyle::Monospace)
-            .desired_width(60.)
-            .char_limit(9),
+            .desired_width(width),
     );
-    if let Some(value) = hex_rgb(&draft) {
-        if response.lost_focus() || (response.changed() && draft.len() >= 6) {
+    let text = draft.trim();
+    if let Some(value) = hex_rgb(text) {
+        if response.lost_focus() || (response.changed() && text.len() >= 6) {
             *rgb = value;
         }
     } else {
@@ -215,7 +261,7 @@ fn hex_editor(ui: &mut Ui, preset: Preset, role: Role, lang: &I18n, rgb: &mut [u
         );
     }
     if response.has_focus() {
-        ui.data_mut(|data| data.insert_temp(id, draft));
+        ui.data_mut(|data| data.insert_temp(id, (*rgb, draft)));
     }
     response.on_hover_text(lang.t("theme-hex"));
 }
@@ -376,7 +422,8 @@ impl Theme {
                 ui.spacing_mut().button_padding.x = 6.;
                 ui.spacing_mut().interact_size.x = 32.;
                 let picker = ui.color_edit_button_srgb(&mut rgb);
-                hex_editor(ui, self.preset, role, lang, &mut rgb);
+                let id = ui.make_persistent_id((self.preset, role));
+                hex_editor(ui, lang, &mut rgb, id, 60.);
                 if ui
                     .add_enabled(old != default, egui::Button::new(lang.t("theme-reset")))
                     .clicked()

@@ -71,6 +71,7 @@ var-donation-amount = Bedrag van laatste donatie
 var-donation-currency = Valuta van laatste donatie
 var-donation-message = Bericht bij laatste donatie
 var-donation-service = Dienst van laatste donatie
+var-donation-total = Sessietotaal (gekozen valuta)
 var-donation-count = Donaties deze sessie
 stream-sample = Testgegevens
 stream-sample-message = Bericht

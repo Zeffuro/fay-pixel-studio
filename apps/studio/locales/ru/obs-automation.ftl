@@ -1,0 +1,12 @@
+obs-automation = Автоматизация сцен
+obs-setup = Включите сервер WebSocket и авторизацию в OBS.
+obs-password = Пароль OBS
+obs-disconnect = Отключиться
+obs-program = Программа
+obs-follow = Синхронизация со сценами OBS
+obs-follow-hint = Свяжите сцену OBS со сценой или списком воспроизведения. После подключения включите синхронизацию.
+obs-auth-error = Проверьте пароль и включите аутентификацию в OBS.
+obs-protocol-error = Проверьте порт и версию WebSocket в OBS (v5).
+obs-await-frame = Ожидание запросов от источника «Браузер»
+obs-last-frame = Последний запрос кадра от браузера { $seconds } с назад
+obs-direct-output = Смена сцены в эфире меняет вывод даже при включённой опции «{ studio-mode }».

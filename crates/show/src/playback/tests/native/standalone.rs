@@ -4,18 +4,14 @@ use super::*;
 #[test]
 fn blank_clears_a_native_program_without_releasing_its_handle() -> Result<()> {
     let player = player()?;
-    let (events, rx) = mpsc::channel();
+    let (output, rx) = recorder(None);
     let mut held = player.play_scene_clips(
         project(&[], 0),
         Scene {
             name: "Clock".into(),
             layers: vec![Layer::new("test-clock", json!({}))],
         },
-        Box::new(Recorder {
-            events,
-            gate: None,
-            fail: false,
-        }),
+        Box::new(output),
     )?;
     assert_eq!(next(&rx), (3, u64::MAX - 1));
     let active = wait(&player, |s| s.native_program && !s.uploading);
@@ -69,19 +65,11 @@ fn blank_suspends_a_stored_loop_and_resumes_the_remaining_clip() -> Result<()> {
 #[test]
 fn replay_clear_waits_for_the_display_then_returns_to_the_stored_tail() -> Result<()> {
     let player = player()?;
-    let (events, rx) = mpsc::channel();
     let (release, gate) = mpsc::channel();
+    let (output, rx) = recorder(Some(Gate::Clear(gate)));
     let mut doc = project(&[80, 120], 1800);
     doc.playlist_mut().looped = true;
-    player.play_slots(
-        doc,
-        Box::new(Recorder {
-            events,
-            gate: Some(Gate::Clear(gate)),
-            fail: false,
-        }),
-        SlotPlan::recall(vec![4, 7]),
-    )?;
+    player.play_slots(doc, Box::new(output), SlotPlan::recall(vec![4, 7]))?;
     assert_eq!(next(&rx), (4, 0));
     let base = wait(&player, |s| s.slots_active && s.elapsed_ms >= 70);
     assert!(player.schedule_with_end(
@@ -139,16 +127,12 @@ fn scheduled_clip_resumes_its_tail_and_then_the_stored_playlist_without_writes()
 #[test]
 fn long_scheduled_scene_streams_pixels_and_can_be_cancelled() -> Result<()> {
     let player = player()?;
-    let (events, rx) = mpsc::channel();
+    let (output, rx) = recorder(None);
     player.play_schedule(
         project(&[], 0),
         vec![banner(160, None, 3_600_000)],
         vec![],
-        Some(Box::new(Recorder {
-            events,
-            gate: None,
-            fail: false,
-        })),
+        Some(Box::new(output)),
     )?;
     assert_eq!(next(&rx), (80, 0));
     let state = wait(&player, |s| {
@@ -165,19 +149,11 @@ fn long_scheduled_scene_streams_pixels_and_can_be_cancelled() -> Result<()> {
 #[test]
 fn cancelled_upload_cannot_publish_or_consume_the_replacement_schedule() -> Result<()> {
     let player = player()?;
-    let (events, rx) = mpsc::channel();
     let (release, gate) = mpsc::channel();
+    let (output, rx) = recorder(Some(Gate::Clip(gate)));
     let mut doc = project(&[80], 5000);
     doc.playlist_mut().looped = true;
-    player.play_slots(
-        doc,
-        Box::new(Recorder {
-            events,
-            gate: Some(Gate::Clip(gate)),
-            fail: false,
-        }),
-        SlotPlan::recall(vec![4]),
-    )?;
+    player.play_slots(doc, Box::new(output), SlotPlan::recall(vec![4]))?;
     assert_eq!(next(&rx), (4, 0));
     let id = player.status().playback_id;
     assert!(player.schedule(id, vec![banner(100, None, 800)]));
@@ -263,12 +239,8 @@ fn releasing_a_hold_during_an_alert_restarts_a_recalled_mixed_cue() -> Result<()
         }
     }
     let player = player()?;
-    let (events, rx) = mpsc::channel();
-    let sink = Mixed(Recorder {
-        events,
-        gate: None,
-        fail: false,
-    });
+    let (output, rx) = recorder(None);
+    let sink = Mixed(output);
     player.play_clips(project(&[80], 3000), Box::new(sink))?;
     assert_eq!(next(&rx), (40, 3000));
     let s = wait(&player, |s| {
@@ -301,18 +273,11 @@ fn releasing_a_hold_during_an_alert_restarts_a_recalled_mixed_cue() -> Result<()
 #[test]
 fn draining_a_finished_list_rejects_late_scene_requests() -> Result<()> {
     let player = player()?;
-    let (events, rx) = mpsc::channel();
     let (release, gate) = mpsc::channel();
+    let (output, rx) = recorder(Some(Gate::Clear(gate)));
     let mut doc = project(&[80], 100);
     doc.playlist_mut().looped = false;
-    player.play_clips(
-        doc,
-        Box::new(Recorder {
-            events,
-            gate: Some(Gate::Clear(gate)),
-            fail: false,
-        }),
-    )?;
+    player.play_clips(doc, Box::new(output))?;
     assert_eq!(next(&rx), (40, 100));
     assert_eq!(next(&rx), (0, 0));
     let status = player.status();
@@ -326,16 +291,8 @@ fn draining_a_finished_list_rejects_late_scene_requests() -> Result<()> {
 #[test]
 fn temporary_loop_runs_until_updated_and_static_replacement_is_sent_once() -> Result<()> {
     let player = player()?;
-    let (events, rx) = mpsc::channel();
-    let mut held = player.play_scene_clips(
-        project(&[], 0),
-        scene(80, 100),
-        Box::new(Recorder {
-            events,
-            gate: None,
-            fail: false,
-        }),
-    )?;
+    let (output, rx) = recorder(None);
+    let mut held = player.play_scene_clips(project(&[], 0), scene(80, 100), Box::new(output))?;
     assert_eq!(next(&rx), (40, 100));
     let running = wait(&player, |s| s.elapsed_ms >= 250);
     assert_eq!(running.frame[0][1], (running.elapsed_ms % 100) as u8);
@@ -355,16 +312,9 @@ fn temporary_loop_runs_until_updated_and_static_replacement_is_sent_once() -> Re
 fn oversized_and_long_loops_use_live_pixels() -> Result<()> {
     let player = player()?;
     for (color, duration) in [(218, 500), (160, u64::MAX)] {
-        let (events, rx) = mpsc::channel();
-        let held = player.play_scene_clips(
-            project(&[], 0),
-            scene(color, duration),
-            Box::new(Recorder {
-                events,
-                gate: None,
-                fail: false,
-            }),
-        )?;
+        let (output, rx) = recorder(None);
+        let held =
+            player.play_scene_clips(project(&[], 0), scene(color, duration), Box::new(output))?;
         assert_eq!(next(&rx), (color / 2, 0));
         assert_eq!(next(&rx), (color / 2, 0));
         drop(held);
@@ -378,16 +328,8 @@ fn oversized_and_long_loops_use_live_pixels() -> Result<()> {
 fn drop_during_ack_invalidates_sources_and_drains_only_the_current_upload() -> Result<()> {
     let player = player()?;
     let (release, gate) = mpsc::channel();
-    let (events, rx) = mpsc::channel();
-    let mut held = player.play_scene_clips(
-        project(&[], 0),
-        scene(100, 500),
-        Box::new(Recorder {
-            events,
-            gate: Some(Gate::Clip(gate)),
-            fail: false,
-        }),
-    )?;
+    let (output, rx) = recorder(Some(Gate::Clip(gate)));
+    let mut held = player.play_scene_clips(project(&[], 0), scene(100, 500), Box::new(output))?;
     assert_eq!(next(&rx), (50, 500));
     held.update(scene(240, 1000));
     assert_eq!(player.status().source_kinds.as_slice(), ["loop"]);
@@ -408,16 +350,10 @@ fn update_during_upload_cannot_republish_stale_sources() -> Result<()> {
     let player = player()?;
     for fail in [true, false] {
         let (release, gate) = mpsc::channel();
-        let (events, rx) = mpsc::channel();
-        let mut held = player.play_scene_clips(
-            project(&[], 0),
-            scene(100, 500),
-            Box::new(Recorder {
-                events,
-                gate: Some(Gate::Clip(gate)),
-                fail,
-            }),
-        )?;
+        let (mut output, rx) = recorder(Some(Gate::Clip(gate)));
+        output.fail = fail;
+        let mut held =
+            player.play_scene_clips(project(&[], 0), scene(100, 500), Box::new(output))?;
         assert_eq!(next(&rx), (50, 500));
         assert_eq!(player.status().source_kinds.as_slice(), ["loop"]);
         held.update(Scene {

@@ -10,8 +10,12 @@ use std::time::{Duration, Instant};
 pub mod archive;
 mod art;
 mod manual;
+mod navigation;
+mod players;
+pub(crate) use navigation::Page;
 pub(crate) mod prematch;
 mod rows;
+mod simulator;
 use manual::teams;
 pub mod feed;
 pub mod live;
@@ -22,6 +26,12 @@ const REPLAY: &str = "football.replay";
 
 #[derive(Default)]
 pub struct FootballUi {
+    simulator: simulator::Simulator,
+    manual: ManualDesk,
+}
+
+#[derive(Default)]
+struct ManualDesk {
     cache: Option<manual::Prepared>,
     draft: Option<Draft>,
     loaded: Option<Saved>,
@@ -312,7 +322,7 @@ impl Entry {
     }
 }
 
-impl FootballUi {
+impl ManualDesk {
     fn preview(
         &mut self,
         ui: &mut Ui,
@@ -417,17 +427,8 @@ impl FootballUi {
 }
 
 impl Editor {
-    pub fn football_ui(&mut self, ui: &mut Ui) {
-        let live = self.live_match.show(ui, &self.lang);
-        if self.live_match.archive {
-            self.archive_ui(ui);
-            return;
-        }
-        if live {
-            self.live_football(ui);
-            return;
-        }
-        let desk = &mut self.football;
+    fn manual_match(&mut self, ui: &mut Ui) {
+        let desk = &mut self.football.manual;
         let lang = &self.lang;
         let selected = Saved::selected(&self.doc);
         if desk.draft.is_none() {
@@ -441,7 +442,7 @@ impl Editor {
         ui.horizontal_wrapped(|ui| {
             for (key, example) in [("football-new", false), ("football-example", true)] {
                 if ui.button(lang.t(key)).clicked() {
-                    *desk = FootballUi {
+                    *desk = ManualDesk {
                         draft: Some(Draft::new(&self.registry, example)),
                         ..Default::default()
                     };

@@ -1,5 +1,5 @@
 use super::{ACTIONS, Command, named};
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use crate::local_http::{single_header, token};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
@@ -8,12 +8,6 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tempfile::{NamedTempFile, TempPath};
-
-pub(super) fn token() -> io::Result<String> {
-    let mut random = [0; 27];
-    getrandom::fill(&mut random).map_err(|_| io::Error::other("No system random source"))?;
-    Ok(URL_SAFE_NO_PAD.encode(random))
-}
 
 pub(super) struct Session {
     digest: [u8; 32],
@@ -40,12 +34,6 @@ impl Session {
         };
         value.len() == 36 && Sha256::digest(value)[..] == self.digest
     }
-}
-
-fn single_header<'a>(headers: &[httparse::Header<'a>], name: &str) -> Option<&'a [u8]> {
-    let mut values = headers.iter().filter(|h| h.name.eq_ignore_ascii_case(name));
-    let first = values.next()?;
-    values.next().is_none().then_some(first.value)
 }
 
 pub(super) fn deadline(headers: &[httparse::Header<'_>]) -> Option<Instant> {

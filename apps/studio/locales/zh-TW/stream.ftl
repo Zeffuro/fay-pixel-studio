@@ -71,6 +71,7 @@ var-donation-amount = 最近贊助金額
 var-donation-currency = 最近贊助幣種
 var-donation-message = 最近贊助留言
 var-donation-service = 最近贊助平台
+var-donation-total = 本次工作階段總額（所選貨幣）
 var-donation-count = 本次工作階段的贊助
 stream-sample = 測試資料
 stream-sample-message = 訊息

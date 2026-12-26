@@ -15,6 +15,7 @@ mod styles;
 pub(crate) use board::MODES as BOARD_MODES;
 mod text;
 mod window;
+pub(crate) use window::Destination;
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -27,12 +28,16 @@ pub struct EditorDefaults {
     pub drawing_leds: bool,
     pub thumbnail_leds: bool,
     pub show_pending: bool,
+    pub scene_canvas: bool,
+    pub studio_mode: bool,
+    pub obs_source: bool,
     pub bounds: bool,
     pub preview_fps: u32,
     pub smooth_repaint: bool,
     pub cue_ms: u64,
     pub media_drop: DropMode,
     pub media_storage: crate::media::Storage,
+    pub asset_favorites: std::collections::BTreeSet<String>,
     text: text::TextDefaults,
     styles: styles::Book,
     board: board::Presets,
@@ -50,6 +55,7 @@ impl Default for EditorDefaults {
     fn default() -> Self {
         Self {
             preview_fps: 25,
+            asset_favorites: Default::default(),
             updates: Default::default(),
             monitor: true,
             monitor_top: false,
@@ -58,6 +64,9 @@ impl Default for EditorDefaults {
             drawing_leds: false,
             thumbnail_leds: false,
             show_pending: false,
+            scene_canvas: true,
+            studio_mode: false,
+            obs_source: false,
             bounds: true,
             smooth_repaint: false,
             cue_ms: 8000,
@@ -101,6 +110,7 @@ pub struct Settings {
     sign_in: crate::signin::Options,
     pub defaults: EditorDefaults,
     category: Category,
+    scroll_to: Option<Setting>,
     query: String,
     index: Vec<(Category, Setting, String)>,
     index_language: Language,
@@ -131,6 +141,14 @@ impl Settings {
                 .map(|&s| (self.category, s))
                 .collect();
         }
+        self.search_index(lang)
+            .iter()
+            .filter(|(_, _, terms)| query.split_whitespace().all(|word| terms.contains(word)))
+            .map(|&(category, setting, _)| (category, setting))
+            .collect()
+    }
+
+    fn search_index(&mut self, lang: &I18n) -> &[(Category, Setting, String)] {
         if self.index.is_empty() || self.index_language != lang.choice {
             self.index.clear();
             self.index_language = lang.choice;
@@ -141,46 +159,7 @@ impl Settings {
                 }
             }
         }
-        self.index
-            .iter()
-            .filter(|(_, _, terms)| query.split_whitespace().all(|word| terms.contains(word)))
-            .map(|&(category, setting, _)| (category, setting))
-            .collect()
-    }
-
-    fn search(&mut self, ui: &mut Ui, lang: &I18n, focus: bool) -> bool {
-        let mut reset_scroll = focus;
-        ui.horizontal(|ui| {
-            let search = ui.add(
-                egui::TextEdit::singleline(&mut self.query)
-                    .hint_text(lang.t("settings-search"))
-                    .char_limit(128)
-                    .desired_width(ui.available_width() - 82.),
-            );
-            let clear = ui
-                .add_enabled(
-                    !self.query.is_empty(),
-                    egui::Button::new(lang.t("settings-clear")),
-                )
-                .clicked();
-            if clear {
-                self.query.clear();
-            }
-            if focus || clear {
-                search.request_focus();
-            }
-            reset_scroll |= search.changed() || clear;
-        });
-        if self.query.trim().is_empty() {
-            ui.horizontal_wrapped(|ui| {
-                for category in Category::ALL {
-                    reset_scroll |= ui
-                        .selectable_value(&mut self.category, category, lang.t(category.title()))
-                        .changed();
-                }
-            });
-        }
-        reset_scroll
+        &self.index
     }
 }
 
@@ -236,11 +215,10 @@ impl Editor {
             return;
         }
         if setting == Setting::TextDefaults {
-            ui.collapsing(self.lang.t(title), |ui| {
-                ui.weak(self.lang.t(hint));
-                self.settings
-                    .text_preferences(ui, &self.lang, &self.registry);
-            });
+            ui.strong(self.lang.t(title));
+            ui.weak(self.lang.t(hint));
+            self.settings
+                .text_preferences(ui, &self.lang, &self.registry);
             return;
         }
         let blocked = match setting {
@@ -402,6 +380,7 @@ impl Editor {
             #[cfg(windows)]
             Setting::SignIn => unreachable!(),
             Setting::Tray => toggle(ui, &mut defaults.close_to_tray),
+            Setting::SceneCanvas => toggle(ui, &mut defaults.scene_canvas),
             Setting::MediaDrop => defaults.media_drop.picker(ui, &self.lang),
             Setting::MediaStorage => defaults.media_storage.picker(ui, &self.lang),
             Setting::KeepSlots => toggle(ui, &mut defaults.keep_slots),
@@ -552,6 +531,10 @@ mod tests {
         );
         assert_eq!(search("drag drop", Language::Dutch), [Setting::MediaDrop]);
         assert_eq!(
+            search("scene canvas jump", Language::Dutch),
+            [Setting::SceneCanvas]
+        );
+        assert_eq!(
             search("import link", Language::Dutch),
             [Setting::MediaStorage]
         );
@@ -586,6 +569,11 @@ mod tests {
         saved.media_drop = DropMode::Layer;
         assert!(!saved.smooth_repaint);
         assert!(!saved.show_pending);
+        assert!(saved.scene_canvas);
+        assert!(!saved.studio_mode);
+        assert!(!saved.obs_source);
+        saved.obs_source = true;
+        saved.scene_canvas = false;
         assert!(!saved.any_preview_leds());
         saved.drawing_leds = true;
         saved.monitor_leds = true;

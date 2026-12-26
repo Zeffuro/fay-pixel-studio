@@ -138,7 +138,7 @@ pub(super) fn prepare(settings: &Value, size: (u32, u32)) -> Result<Box<dyn Sour
     }
     let once = settings["single_pass"] == true && effect == TextEffect::Left;
     if once {
-        // Firmware loops even a one-shot alert. Keep a blank tail beyond the ten-second alert window.
+        // Pad past the ten-second alert window because firmware always loops.
         let window = (10_000 * usize::from(speed)).div_ceil(144 * 80);
         let tail = 254usize
             .saturating_sub(count)
@@ -303,12 +303,7 @@ pub(crate) fn plain_glyphs(text: &NativeText) -> Vec<[u8; 16]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn frame(source: &dyn Source, size: (u32, u32), ms: u64) -> Vec<[u8; 4]> {
-        let mut pixels = vec![[0; 4]; (size.0 * size.1) as usize];
-        source.paint(ms, &mut pixels);
-        pixels
-    }
+    use crate::tests::frame;
 
     #[test]
     fn one_shot_panel_alert_has_wire_padding_but_no_second_pass_in_preview() {

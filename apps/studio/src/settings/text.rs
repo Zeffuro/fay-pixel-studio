@@ -81,6 +81,50 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn text_defaults_are_reachable_and_fit_compact_and_wide_forms() {
+        use super::super::{Category, Setting};
+        use crate::i18n::Language;
+        use eframe::egui;
+        let mut registry = Registry::default();
+        pixel_sources::register(&mut registry).unwrap();
+        let mut settings = Settings {
+            category: Category::Text,
+            ..Default::default()
+        };
+        settings.defaults.text.0.extend([
+            (
+                "font".into(),
+                json!("system:A very long font family name with many modifiers Bold Extended"),
+            ),
+            ("shadow".into(), json!(true)),
+            ("outline".into(), json!(1)),
+        ]);
+        let original = settings.defaults.text.clone();
+        let ctx = egui::Context::default();
+        for choice in [Language::English, Language::German, Language::Dutch] {
+            let lang = I18n::new(choice);
+            assert!(matches!(
+                settings.results(&lang).as_slice(),
+                [(Category::Text, Setting::TextDefaults)]
+            ));
+            for width in [128., 240., 300., 600., 770.] {
+                let _ = ctx.run_ui(Default::default(), |ui| {
+                    ui.set_width(width);
+                    super::super::window::spacing(ui);
+                    settings.text_preferences(ui, &lang, &registry);
+                    assert!(
+                        ui.min_rect().width() <= width + 1.,
+                        "requested {width}, used {}",
+                        ui.min_rect().width()
+                    );
+                });
+                assert_eq!(settings.defaults.text, original);
+                assert!(!settings.dirty);
+            }
+        }
+    }
+
+    #[test]
     fn new_text_inherits_only_valid_style_and_motion_across_restarts() {
         let mut registry = Registry::default();
         pixel_sources::register(&mut registry).unwrap();

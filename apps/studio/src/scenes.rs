@@ -5,6 +5,7 @@ use pixel_show::Project;
 use pixel_timeline::{Cue, Target};
 
 mod deletion;
+mod library;
 mod reorder;
 mod toolbar;
 
@@ -143,6 +144,18 @@ impl Editor {
         if self.doc.scenes.contains_key(&id) {
             self.library_scene = Some(id);
             self.select_top_layer();
+        }
+    }
+
+    pub(crate) fn pick_scene(&mut self, select: impl FnOnce(&mut Self)) {
+        let previous = (self.focus, self.output);
+        select(self);
+        if self.scene_id().is_some() {
+            (self.focus, self.output) = previous;
+            if self.settings.defaults.scene_canvas || self.settings.defaults.studio_mode {
+                self.output = false;
+                self.focus_canvas = true;
+            }
         }
     }
 
@@ -291,9 +304,15 @@ impl Editor {
     }
 
     pub fn scenes_ui(&mut self, ui: &mut Ui) {
+        let mut browser = library::Browser::load(ui, self);
+        let previous_count = self.doc.scenes.len();
         self.scene_creation(ui, true);
+        if self.doc.scenes.len() > previous_count {
+            browser.created(self);
+        }
         if let Some(id) = self.scene_id().map(str::to_owned) {
-            let live = (self.held.scene_id() == Some(&id)).then_some(&mut self.held);
+            let live = (!self.settings.defaults.studio_mode && self.held.scene_id() == Some(&id))
+                .then_some(&mut self.held);
             let menu = toolbar::playlist_row(ui, &self.lang, live, &self.doc.selected);
             if let Some(name) = egui::Popup::menu(&menu)
                 .show(|ui| {
@@ -306,92 +325,116 @@ impl Editor {
             }
         }
         ui.separator();
+        let reset_scroll = browser.controls(ui, self);
         if self.doc.scenes.is_empty() {
             ui.weak(self.lang.t("empty"));
         }
-        egui::ScrollArea::vertical()
+        let mut scroll = egui::ScrollArea::vertical()
             .id_salt("scene-rows")
-            .min_scrolled_height(64.)
-            .show(ui, |ui| {
-                let mut selected = None;
-                let mut append = None;
-                let mut delete = None;
-                let mut rename = None;
-                let current = self.scene_id();
-                ui.spacing_mut().item_spacing.y = 3.;
-                let ids = self.doc.scene_ids();
-                let mut rows = Vec::with_capacity(ids.len());
-                for (index, &id) in ids.iter().enumerate() {
-                    let scene = &self.doc.scenes[id];
-                    let name = if scene.name.trim().is_empty() {
-                        id
-                    } else {
-                        &scene.name
-                    };
-                    let held = self.held.scene_id() == Some(id);
-                    let playing = self.snapshot.playing
-                        && self.snapshot.event.is_none()
-                        && self.running.playing_id(self.snapshot.index) == Some(id);
-                    let label = if held || playing {
-                        RichText::new(name).color(crate::theme::accent(ui))
-                    } else {
-                        RichText::new(name)
-                    };
-                    let row = reorder::row(
-                        ui,
-                        id,
-                        index,
-                        current == Some(id),
-                        label,
-                        held || playing,
-                        self.delivery_tag(id, None),
-                    );
-                    rows.push(row.rect);
-                    row.context_menu(|ui| {
-                        ui.strong(name);
-                        if ui.button(self.lang.t("scene-rename")).clicked() {
-                            rename = Some(crate::editing::Dialog::RenameScene(
-                                id.into(),
-                                scene.name.clone(),
-                            ));
-                            ui.close();
-                        }
-                        Icon::AddToList.menu(ui, self.lang.t("scene-add-to-playlist"), |ui| {
-                            if let Some(target) = self.playlist_targets(ui) {
-                                append = Some((id.to_owned(), target));
-                            }
-                        });
-                        ui.separator();
-                        if self.delete_scene_button(ui) {
-                            delete = Some(id.to_owned());
-                            ui.close();
+            .min_scrolled_height(64.);
+        if reset_scroll {
+            scroll = scroll.vertical_scroll_offset(0.);
+        }
+        scroll.show(ui, |ui| {
+            let mut selected = None;
+            let mut append = None;
+            let mut delete = None;
+            let mut rename = None;
+            let current = self.scene_id();
+            ui.spacing_mut().item_spacing.y = 3.;
+            let all = self.doc.scene_ids();
+            let ids = browser.filtered(&self.doc, &all);
+            if ids.is_empty() && !all.is_empty() {
+                ui.weak(self.lang.t("library-empty"));
+            }
+            let mut rows = Vec::with_capacity(ids.len());
+            for (index, &id) in ids.iter().enumerate() {
+                let scene = &self.doc.scenes[id];
+                let name = if scene.name.trim().is_empty() {
+                    id
+                } else {
+                    &scene.name
+                };
+                let held = self.held.scene_id() == Some(id);
+                let playing = self.snapshot.playing
+                    && self.snapshot.event.is_none()
+                    && self.running.playing_id(self.snapshot.index) == Some(id);
+                let label = if held || playing {
+                    RichText::new(name).color(crate::theme::accent(ui))
+                } else {
+                    RichText::new(name)
+                };
+                let row = ui
+                    .horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.;
+                        browser.star(ui, &self.lang, &self.doc.scene_library, id);
+                        reorder::row(
+                            ui,
+                            id,
+                            index,
+                            current == Some(id),
+                            label,
+                            held || playing,
+                            self.delivery_tag(id, None),
+                        )
+                    })
+                    .inner;
+                rows.push(row.rect);
+                row.context_menu(|ui| {
+                    ui.strong(name);
+                    browser.move_menu(ui, &self.lang, &self.doc.scene_library, id);
+                    if ui.button(self.lang.t("scene-rename")).clicked() {
+                        rename = Some(crate::editing::Dialog::RenameScene(
+                            id.into(),
+                            scene.name.clone(),
+                        ));
+                        ui.close();
+                    }
+                    Icon::AddToList.menu(ui, self.lang.t("scene-add-to-playlist"), |ui| {
+                        if let Some(target) = self.playlist_targets(ui) {
+                            append = Some((id.to_owned(), target));
                         }
                     });
-                    if row.clicked() {
-                        selected = Some(id.to_owned());
+                    ui.separator();
+                    if self.delete_scene_button(ui) {
+                        delete = Some(id.to_owned());
+                        ui.close();
                     }
-                    if held {
-                        row.on_hover_text(self.lang.t("scene-held"));
+                });
+                if row.clicked() {
+                    selected = Some(id.to_owned());
+                }
+                if let Some(folder) = self.doc.scene_library.assignments.get(id) {
+                    row.clone().on_hover_text(format!("{folder} / {name}"));
+                }
+                if held {
+                    row.on_hover_text(self.lang.t("scene-held"));
+                }
+            }
+            if let Some(order) = reorder::finish(ui, &ids, &rows) {
+                self.doc.scene_order = reorder::replace_visible(&all, &ids, order);
+                return;
+            }
+            if let Some(dialog) = rename {
+                self.edit_dialog(dialog);
+            } else if let Some(id) = delete {
+                self.request_scene_deletion(&id);
+            } else if let Some((id, name)) = append {
+                self.append_to(&id, name);
+            }
+            if let Some(id) = selected {
+                self.pick_scene(|editor| {
+                    editor.select_library(id);
+                    if !editor.settings.defaults.studio_mode
+                        && editor.held.active()
+                        && !editor.busy()
+                    {
+                        editor.show_selected();
                     }
-                }
-                if let Some(order) = reorder::finish(ui, &ids, &rows) {
-                    self.doc.scene_order = order;
-                    return;
-                }
-                if let Some(dialog) = rename {
-                    self.edit_dialog(dialog);
-                } else if let Some(id) = delete {
-                    self.request_scene_deletion(&id);
-                } else if let Some((id, name)) = append {
-                    self.append_to(&id, name);
-                }
-                if let Some(id) = selected {
-                    self.select_library(id);
-                    if self.held.active() && !self.busy() {
-                        self.show_selected();
-                    }
-                }
-            });
+                });
+            }
+        });
+        browser.store(ui, self);
     }
 }
 
@@ -461,7 +504,7 @@ mod tests {
                     duration_ms: 600_000,
                 }],
                 looped: true,
-                limit_ms: 0,
+                ..Default::default()
             },
         );
         let before = doc.clone();

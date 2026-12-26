@@ -124,14 +124,18 @@ impl Icon {
         TrayIconEvent::set_event_handler(Some(move |event| {
             if let TrayIconEvent::Click {
                 id,
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
+                button,
+                button_state,
                 ..
             } = event
                 && id == tray_id
                 && let Some(events) = clicks.upgrade()
             {
-                events.send(Action::Show);
+                match (button, button_state) {
+                    (MouseButton::Left, MouseButtonState::Up) => events.send(Action::Show),
+                    (MouseButton::Right, MouseButtonState::Down) => events.refresh(),
+                    _ => {}
+                }
             }
         }));
         let actions = Arc::new(Mutex::new(Actions::from([
@@ -164,7 +168,7 @@ impl Icon {
     }
 
     pub fn sync(&self, lang: &I18n, menu: &Menu) {
-        self.show.set_text(label(lang, "tray-show"));
+        self.show.set_text(menu.show_label(lang).replace('&', "&&"));
         self.mode.set_text(label(lang, "tray-mode"));
         self.manual.set_text(label(lang, "scene-mode"));
         self.manual.set_enabled(menu.can_manual);
@@ -195,13 +199,14 @@ impl Icon {
             }
         }
         self.scenes.sync(
-            label(lang, "scenes"),
+            Menu::target_label(lang, lang.t("scenes"), menu.scenes.is_empty()).replace('&', "&&"),
             &menu.scenes,
             Action::Scene,
             &mut actions,
         );
         self.playlists.sync(
-            label(lang, "tray-playlists"),
+            Menu::target_label(lang, lang.t("tray-playlists"), menu.playlists.is_empty())
+                .replace('&', "&&"),
             &menu.playlists,
             Action::Playlist,
             &mut actions,
@@ -237,6 +242,7 @@ fn target_updates_restore_checks_and_retire_old_commands() {
         active: true,
     };
     let actions = update(std::slice::from_ref(&entry));
+    assert!(targets.submenu.is_enabled());
     let original = targets.rows.borrow()[0].1.clone();
     assert_eq!(original.text(), "A && B");
     assert_eq!(actions[original.id()], Action::Scene("first".into()));
@@ -245,13 +251,14 @@ fn target_updates_restore_checks_and_retire_old_commands() {
     entry.enabled = false;
     entry.label = "Renamed".into();
     assert!(update(std::slice::from_ref(&entry)).is_empty());
+    assert!(targets.submenu.is_enabled());
     assert!(original.is_checked());
     assert!(!original.is_enabled());
     assert_eq!(original.text(), "Renamed");
 
     entry.id = "second".into();
     entry.enabled = true;
-    let actions = update(&[entry]);
+    let actions = update(std::slice::from_ref(&entry));
     assert!(!actions.contains_key(original.id()));
     assert_eq!(targets.submenu.items().len(), 1);
     assert_eq!(
@@ -261,4 +268,7 @@ fn target_updates_restore_checks_and_retire_old_commands() {
     assert!(update(&[]).is_empty());
     assert!(targets.submenu.items().is_empty());
     assert!(!targets.submenu.is_enabled());
+    update(&[entry]);
+    assert!(targets.submenu.is_enabled());
+    assert!(targets.rows.borrow()[0].1.is_enabled());
 }

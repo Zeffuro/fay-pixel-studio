@@ -1,0 +1,14 @@
+library-all = 所有场景
+library-loose = 无文件夹
+library-search = 搜索场景或文件夹
+library-empty = 没有匹配的场景
+library-reset = 清除筛选条件
+library-star = 添加到收藏
+library-unstar = 取消收藏
+library-folders = 文件夹
+library-move = 移至文件夹
+library-new = 新建文件夹
+library-rename = 重命名文件夹
+library-delete = 删除文件夹
+library-keep = 此文件夹中的场景将会保留。
+library-invalid = 请输入 1 到 64 个字符的不重复名称。

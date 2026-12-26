@@ -1,0 +1,14 @@
+library-all = 모든 장면
+library-loose = 폴더 없음
+library-search = 장면 또는 폴더 찾기
+library-empty = 일치하는 장면 없음
+library-reset = 필터 지우기
+library-star = 즐겨찾기에 추가
+library-unstar = 즐겨찾기에서 제거
+library-folders = 폴더
+library-move = 폴더로 이동
+library-new = 새 폴더
+library-rename = 폴더 이름 바꾸기
+library-delete = 폴더 삭제
+library-keep = 이 폴더에 있는 장면은 유지됩니다.
+library-invalid = 중복되지 않는 이름을 1~64자로 입력하세요.

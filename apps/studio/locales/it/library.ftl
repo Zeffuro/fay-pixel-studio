@@ -1,0 +1,14 @@
+library-all = Tutte le scene
+library-loose = Senza cartella
+library-search = Cerca scena o cartella
+library-empty = Nessuna scena corrispondente
+library-reset = Rimuovi filtri
+library-star = Aggiungi ai preferiti
+library-unstar = Rimuovi dai preferiti
+library-folders = Cartelle
+library-move = Sposta in una cartella
+library-new = Nuova cartella
+library-rename = Rinomina cartella
+library-delete = Elimina cartella
+library-keep = Le scene in questa cartella verranno conservate.
+library-invalid = Scegli un nome univoco da 1 a 64 caratteri.

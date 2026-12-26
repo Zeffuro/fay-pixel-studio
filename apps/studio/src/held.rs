@@ -199,6 +199,20 @@ impl Held {
         self.0 = None;
     }
 
+    pub fn sync_canvas(
+        &mut self,
+        staged: bool,
+        doc: &pixel_show::Project,
+        registry: &pixel_core::Registry,
+        dragging: bool,
+    ) {
+        if staged {
+            return;
+        }
+        self.sync_rhythm(doc);
+        self.sync_edits(doc, registry, dragging);
+    }
+
     pub fn sync_rhythm(&mut self, doc: &pixel_show::Project) {
         let Some(session) = self.0.as_mut().filter(|s| !s.detached && s.handle.active()) else {
             return;
@@ -274,18 +288,18 @@ impl Held {
         let Some(id) = session.request.id.as_ref() else {
             return;
         };
-        let Some(scene) = doc.scenes.get(id) else {
-            session.auto = false;
-            return;
-        };
         let current = &session.request.scene;
-        if scene.same_content(current) {
+        if doc.matches_snapshot(id, current) {
             session.draft = None;
             return;
         }
         if dragging {
             return;
         }
+        let Ok(scene) = doc.resolved_scene(id) else {
+            session.auto = false;
+            return;
+        };
         let visibility_changed = !scene
             .layers
             .iter()
@@ -294,22 +308,22 @@ impl Held {
         match session
             .draft
             .as_ref()
-            .filter(|(draft, _)| draft.same_content(scene))
+            .filter(|(draft, _)| draft.same_content(&scene))
         {
             Some((_, None)) => return,
             Some((_, Some(at))) if at.elapsed().as_millis() < 200 => return,
             None if !visibility_changed => {
-                session.draft = Some((scene.clone(), Some(std::time::Instant::now())));
+                session.draft = Some((scene.into_owned(), Some(std::time::Instant::now())));
                 return;
             }
             _ => {}
         }
         if doc.prepare(registry, id).is_err() {
-            session.draft = Some((scene.clone(), None));
+            session.draft = Some((scene.into_owned(), None));
             return;
         }
-        session.handle.update(scene.clone());
-        session.request.scene = scene.clone();
+        session.request.scene = scene.into_owned();
+        session.handle.update(session.request.scene.clone());
         session.draft = None;
     }
 
@@ -491,8 +505,33 @@ impl Editor {
         self.present_on(request, self.has_display());
     }
 
-    pub(crate) fn present_on(&mut self, request: Request, display: bool) {
+    pub(crate) fn present_on(&mut self, mut request: Request, display: bool) {
         if self.busy() {
+            return;
+        }
+        if let Some(id) = &request.id {
+            match self.doc.resolved_scene(id) {
+                Ok(scene) => request.scene = scene.into_owned(),
+                Err(error) => {
+                    self.message = error.to_string();
+                    return;
+                }
+            }
+        }
+        self.present_resolved(request, display);
+    }
+
+    pub(crate) fn present_resolved(&mut self, request: Request, display: bool) {
+        if self.busy() {
+            return;
+        }
+        if request.id.is_some()
+            && let Err(error) = self
+                .doc
+                .wall()
+                .and_then(|w| request.scene.prepare(&self.registry, w.size()))
+        {
+            self.message = format!("{error:#}");
             return;
         }
         self.live_match.dismiss_match();
@@ -522,8 +561,10 @@ impl Editor {
             }
         }
         self.message.clear();
-        self.output = true;
-        self.focus = Some(Tab::Stage);
+        if !self.settings.defaults.studio_mode {
+            self.output = true;
+            self.focus = Some(Tab::Stage);
+        }
     }
 
     pub fn show_selected(&mut self) {
@@ -558,17 +599,19 @@ impl Editor {
         }));
         let select = ui
             .add_enabled(
-                !self.busy() && !self.snapshot.paused && (held || self.scene_id().is_some()),
+                !self.busy()
+                    && !self.snapshot.paused
+                    && (held || (!self.settings.defaults.studio_mode && self.scene_id().is_some())),
                 egui::RadioButton::new(held, self.lang.t("scene-mode")),
             )
             .on_hover_text(self.lang.t("scene-mode-hint"));
-        if select.clicked() {
+        if select.clicked() && (!self.settings.defaults.studio_mode || held) {
             self.show_scenes();
             if !held {
                 self.show_selected();
             }
             self.focus = Some(Tab::Scenes);
-            self.output = true;
+            self.output = !self.settings.defaults.studio_mode;
         }
         let standalone = self.held.standalone();
         let list = ui
@@ -590,7 +633,7 @@ impl Editor {
         } else {
             self.start(false);
         }
-        self.output = true;
+        self.output = !self.settings.defaults.studio_mode;
     }
 
     pub fn playlist_actions(&mut self, ui: &mut Ui) {

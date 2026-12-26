@@ -70,6 +70,7 @@ pub(super) struct Connection {
     pub slot: u8,
     pub info: PanelInfo,
     pub writes: Writes,
+    pub handoff: Option<pixel_bk_light::ble::Handoff>,
 }
 
 impl Connection {
@@ -80,6 +81,14 @@ impl Connection {
         ui.push_id(("ble", self.slot), |ui| {
             let label = format!("{} {}   0x{:02X}", t("device"), self.slot + 1, info.family);
             ui.collapsing(label, |ui| {
+                if let Some(handoff) = &self.handoff {
+                    let (lead, count) = handoff.timing();
+                    ui.label(format!(
+                        "{}  {lead} ms · {count} {}",
+                        t("handoff-lead"),
+                        t("handoff-samples")
+                    ));
+                }
                 if let Some([a, b, c, d]) = info.firmware {
                     ui.label(format!("{}  {a}.{b:02}", t("firmware")));
                     ui.label(format!("{}  {c}.{d:02}", t("module-firmware")));

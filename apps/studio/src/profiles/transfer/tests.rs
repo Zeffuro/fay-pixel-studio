@@ -42,6 +42,56 @@ fn nested_imports_remap_names_and_ids_without_touching_live_targets() -> Result<
 }
 
 #[test]
+fn linked_scene_share_includes_dependencies_and_remaps_only_imported_layers() -> Result<()> {
+    let mut current = Project::default();
+    let make = |name: &str| Scene {
+        name: name.into(),
+        layers: vec![],
+    };
+    current.insert_scene(make("Keep"));
+    let mut incoming = Project::default();
+    let child = incoming.insert_scene(make("Child"));
+    let parent = incoming.add_scene(make("Parent"), 1000);
+    incoming.add_component(&parent, &child)?;
+    let excluded = incoming.insert_scene(make("Excluded"));
+    for (id, name) in [(&child, "Shared"), (&excluded, "Private")] {
+        incoming.scene_library.folders.insert(name.into());
+        incoming
+            .scene_library
+            .assignments
+            .insert(id.clone(), name.into());
+        incoming.scene_library.favorites.insert(id.clone());
+    }
+    let dir = tempfile::tempdir()?;
+    for scope in [Scope::Scene(parent.clone()), Scope::Playlist("Main".into())] {
+        let encoded = package::encode(&incoming, &scope)?;
+        let (decoded, _) = package::decode(&encoded, dir.path())?;
+        assert_eq!(decoded.scenes.len(), 2);
+        assert!(!decoded.scene_library.folders.contains("Private"));
+        assert_eq!(decoded.scene_library.favorites.len(), 1);
+        let merged = merge(&current, decoded, &scope)?;
+        let (id, _) = merged
+            .scenes
+            .iter()
+            .find(|(_, s)| s.name == "Parent")
+            .unwrap();
+        let resolved = merged.resolved_scene(id)?;
+        assert_eq!(resolved.layers[0].component.as_ref().unwrap().name, "Child");
+        assert_eq!(merged.scenes["scene-1"], current.scenes["scene-1"]);
+        let child_id = merged
+            .scenes
+            .iter()
+            .find(|(_, s)| s.name == "Child")
+            .unwrap()
+            .0;
+        assert_eq!(merged.scene_library.assignments[child_id], "Shared");
+        assert!(merged.scene_library.favorites.contains(child_id));
+        assert!(!merged.scene_library.favorites.contains("scene-1"));
+    }
+    Ok(())
+}
+
+#[test]
 fn explicitly_exported_empty_list_is_distinct_from_a_scene_placeholder() -> Result<()> {
     let mut incoming = Project::default();
     incoming.playlist_mut().looped = true;

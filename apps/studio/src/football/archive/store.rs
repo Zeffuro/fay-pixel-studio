@@ -390,16 +390,48 @@ impl Store {
     }
 }
 
-pub(super) fn latest_lineup(path: &Path, target: &Target) -> Result<Option<Match>> {
-    if !path.try_exists()? {
-        return Ok(None);
-    }
+fn read_only(path: &Path) -> Result<Store> {
     let db = Store(Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     )?);
     db.0.set_limit(Limit::SQLITE_LIMIT_LENGTH, (MAX + 65536) as i32)?;
     db.0.execute_batch("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF;")?;
+    Ok(db)
+}
+
+pub(in crate::football) fn visit_reports(
+    path: &Path,
+    mut visit: impl FnMut(Result<Match>) -> bool,
+) -> Result<()> {
+    if !path.try_exists()? {
+        return Ok(());
+    }
+    let db = read_only(path)?;
+    // Release the read lock before decoding so live saves can proceed.
+    let mut keys = db.0.prepare(
+        "SELECT CASE WHEN length(CAST(id AS BLOB)) <= 20 THEN id END FROM games LIMIT 100001",
+    )?;
+    let ids = keys
+        .query_map([], |row| Ok(row.get::<_, String>(0).ok()))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    ensure!(ids.len() <= 100_000, "Too many saved matches");
+    for id in ids {
+        let report = id
+            .context("Invalid match ID")
+            .and_then(|id| db.read(&id).map(|p| p.0));
+        if !visit(report) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn latest_lineup(path: &Path, target: &Target) -> Result<Option<Match>> {
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    let db = read_only(path)?;
     let (sql, key) = match target {
         Target::Match { id, .. } => ("SELECT id FROM games WHERE id=?1", id),
         Target::Club { id, .. } if db.0.table_exists(None, "game_listing")? => (

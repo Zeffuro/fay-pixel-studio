@@ -100,6 +100,8 @@ pub(super) struct Session<T> {
     pub(super) slot_clock: SlotClock,
     pub(super) rgb_png: bool,
     pub(super) slot_delay_ms: u16,
+    pub(super) direct_after_live: Option<u16>,
+    pub(super) handoff: super::Handoff,
     last_head: Option<u8>,
     last_live_start: Option<tokio::time::Instant>,
 }
@@ -115,6 +117,8 @@ impl<T: Channel> Session<T> {
             slot_clock: SlotClock::Accepted,
             rgb_png: false,
             slot_delay_ms: 0,
+            direct_after_live: None,
+            handoff: Default::default(),
             last_head: None,
             last_live_start: None,
         }
@@ -171,7 +175,34 @@ impl<T: Channel> Session<T> {
         Ok(None)
     }
 
+    pub(in crate::ble) async fn send_after_slots(&mut self, frame: &WireFrame) -> Result<()> {
+        let measure = self.direct_after_live.is_some() && self.mode == Mode::Stored;
+        let started = tokio::time::Instant::now();
+        let data = crate::act1025::encode_png(frame, !self.rgb_png)?;
+        self.transfer(
+            Kind::Png,
+            &data,
+            LIVE_SLOT,
+            self.direct_after_live.is_some(),
+        )
+        .await?;
+        if measure {
+            self.handoff.record(started.elapsed().as_millis());
+        }
+        Ok(())
+    }
+
     pub(super) async fn upload(&mut self, kind: Kind, bytes: &[u8], slot: u8) -> Result<()> {
+        self.transfer(kind, bytes, slot, false).await
+    }
+
+    async fn transfer(
+        &mut self,
+        kind: Kind,
+        bytes: &[u8],
+        slot: u8,
+        after_slots: bool,
+    ) -> Result<()> {
         ensure!(self.mode != Mode::Failed, "Reconnect the panel");
         let windows = file_windows(kind, bytes, slot)?;
         let previous = self.begin_content().await?;
@@ -180,7 +211,9 @@ impl<T: Channel> Session<T> {
             if previous == Mode::Rhythm {
                 self.leave_drawing().await?;
             }
-            if previous != Mode::Live {
+            if after_slots && previous == Mode::Stored {
+                self.link.drain()?;
+            } else if previous != Mode::Live {
                 self.link.enter_live().await?;
             }
             if slot == LIVE_SLOT {
@@ -245,6 +278,10 @@ impl<T: Channel> Session<T> {
         let previous = self.begin_content().await?;
         let mode = if previous == Mode::Rhythm {
             self.rhythm_return
+        } else if previous == Mode::Live
+            && let Some(delay_ms) = self.direct_after_live
+        {
+            RhythmReturn::Direct { delay_ms }
         } else {
             RhythmReturn::Standard
         };
@@ -269,7 +306,12 @@ impl<T: Channel> Session<T> {
             let reply = self.link.wait(|note| Ok(show_ack(note)? == Ack::Accepted));
             timeout(Duration::from_secs(3), reply)
                 .await
-                .context("No playlist acknowledgement")?
+                .context("No playlist acknowledgement")??;
+            if previous == Mode::Live && matches!(mode, RhythmReturn::Direct { .. }) {
+                // This firmware acknowledges the slot list while the live overlay still covers it.
+                self.leave_drawing().await?;
+            }
+            Ok::<_, anyhow::Error>(())
         })
         .await
         .context("Panel playlist command timed out")??;
@@ -382,6 +424,66 @@ mod tests {
             assert_eq!(prepare_slot(1, std::slice::from_ref(&f))?.data[25], 3);
             session.play_clip(&[f]).await?;
             assert_eq!(session.link.writes[1][15 + 25], 2);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn direct_return_selects_slots_before_releasing_the_live_overlay() -> Result<()> {
+        runtime()?.block_on(async {
+            let mut session = panel([vec![], vec![PLAYING], vec![PNG], vec![PLAYING], vec![]]);
+            session.direct_after_live = Some(350);
+            session.play_slots(&[2]).await?;
+            let start = session.link.writes.len();
+            session.send_after_slots(&frame(30).0).await?;
+            assert_eq!(session.handoff.timing(), (550, 1));
+            assert_ne!(session.link.writes[start], [5, 0, 4, 1, 1]);
+            let before = session.link.writes.len();
+            session.play_slots(&[1, 2]).await?;
+            assert_eq!(
+                session.link.writes[before..],
+                [show_slots(&[1, 2])?, vec![5, 0, 4, 1, 0]]
+            );
+            assert!(matches!(session.slot_clock, SlotClock::Starting { .. }));
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn ordinary_clear_still_enters_live_mode_after_slots() -> Result<()> {
+        runtime()?.block_on(async {
+            let mut session = panel([vec![LIVE], vec![PNG]]);
+            session.mode = Mode::Stored;
+            session.direct_after_live = Some(0);
+            session.send_frame(None, &frame(0).0).await?;
+            assert_eq!(session.link.writes[0], [5, 0, 4, 1, 1]);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn rejected_handoff_does_not_calibrate_the_next_switch() -> Result<()> {
+        runtime()?.block_on(async {
+            let mut session = panel([vec![], vec![PLAYING]]);
+            session.direct_after_live = Some(0);
+            session.play_slots(&[2]).await?;
+            session.link.fail_at = Some(session.link.writes.len() + 1);
+            assert!(session.send_after_slots(&frame(30).0).await.is_err());
+            assert_eq!(session.handoff.timing(), (550, 0));
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn failed_live_overlay_exit_does_not_report_saved_playback() -> Result<()> {
+        runtime()?.block_on(async {
+            let mut session = panel([vec![LIVE], vec![PNG], vec![PLAYING]]);
+            session.direct_after_live = Some(0);
+            session.play_clip(&[frame(30)]).await?;
+            session.link.fail_at = Some(session.link.writes.len() + 2);
+            assert!(session.play_slots(&[1, 2]).await.is_err());
+            assert!(session.mode == Mode::Failed);
+            assert!(session.play_slots(&[1, 2]).await.is_err());
             Ok(())
         })
     }

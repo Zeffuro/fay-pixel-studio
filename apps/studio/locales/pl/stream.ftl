@@ -71,6 +71,7 @@ var-donation-amount = Kwota ostatniej wpłaty
 var-donation-currency = Waluta ostatniej wpłaty
 var-donation-message = Wiadomość przy ostatniej wpłacie
 var-donation-service = Usługa ostatniej wpłaty
+var-donation-total = Suma sesji (wybrana waluta)
 var-donation-count = Wpłaty w tej sesji
 stream-sample = Dane testowe
 stream-sample-message = Wiadomość

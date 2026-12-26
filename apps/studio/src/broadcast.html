@@ -1,0 +1,164 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Fay Pixel Studio</title>
+<style>
+  body { margin: 0; overflow: hidden }
+  canvas { display: block; width: 100vw; height: 100vh; object-fit: contain; image-rendering: pixelated }
+  .setup { background: #10161f; color: #e6edf7; padding: 22px; overflow: auto;
+    font: 14px/1.45 system-ui, sans-serif; max-width: 720px; margin: auto }
+  .setup canvas { width: 100%; height: clamp(86px, 30vh, 185px); background: #05080d; border-radius: 4px }
+  .setup canvas.overlay { background: repeating-conic-gradient(#2c3643 0 25%, #222b38 0 50%) 0/24px 24px }
+  h1 { font-size: 17px; margin: 0 0 14px }
+  nav { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(218px,100%),1fr)); gap: 8px; margin: 14px 0 }
+  a { color: #eef4fa; background: #233242; border: 1px solid #394b5e; border-radius: 4px;
+    padding: 11px 12px; font-weight: 600; text-decoration: none; cursor: grab; display: flex; align-items: center }
+  a::before { content: ""; flex: none; width: 12px; height: 18px; margin-right: 10px;
+    background: radial-gradient(circle,#9eb5c8 1.4px,transparent 1.6px) 0/6px 6px }
+  a[aria-current=true], a:focus-visible { border-color: #61dfc3; background: #144441; color: #89ffe6 }
+  a:active { cursor: grabbing }
+  footer { color: #b6c4d4; display: flex; flex-wrap: wrap; gap: 6px 18px }
+</style>
+<canvas></canvas>
+<script>
+const canvas = document.querySelector("canvas");
+const ctx = canvas.getContext("2d");
+const params = new URLSearchParams(location.search);
+let transparent = params.has("transparent");
+let leds = params.has("led");
+let revision = 0;
+const setup = location.pathname.endsWith("/setup");
+if (setup) {
+  document.body.className = "setup";
+  const labels = new URLSearchParams(location.hash.slice(1));
+  const title = document.createElement("h1");
+  title.textContent = labels.get("how") || "Drag one of these links onto the preview in OBS.";
+  document.body.prepend(title);
+  const links = document.createElement("nav");
+  const footer = document.createElement("footer");
+  const size = document.createElement("strong");
+  size.textContent = (params.get("layer-width") || 1024) + " × " + (params.get("layer-height") || 256) + " · 30 FPS";
+  footer.append(size, labels.get("tip") || "Each link adds a separate source.");
+  document.body.append(links, footer);
+  for (const style of ["LED", "Pixels"]) {
+    for (const overlay of [false, true]) {
+      const name = "Fay-" + style + (overlay ? "-Overlay" : "");
+      const url = new URL("./", location.href);
+      const dots = style === "LED";
+      const flags = [dots && "led", overlay && "transparent"].filter(Boolean);
+      url.search = [...flags, "layer-name=" + name, "layer-width=" + (params.get("layer-width") || 1024),
+        "layer-height=" + (params.get("layer-height") || 256)].join("&");
+      const link = document.createElement("a");
+      link.href = url.href;
+      link.textContent = labels.get(name) || name;
+      link.draggable = true;
+      function preview() {
+        for (const item of links.children) item.removeAttribute("aria-current");
+        link.setAttribute("aria-current", "true");
+        canvas.classList.toggle("overlay", overlay);
+        if (leds !== dots || transparent !== overlay) {
+          leds = dots;
+          transparent = overlay;
+          revision++;
+        }
+      }
+      link.onmouseenter = link.onfocus = preview;
+      link.onclick = event => { event.preventDefault(); preview(); };
+      link.ondragstart = event => {
+        event.dataTransfer.setData("text/uri-list", link.href);
+        event.dataTransfer.setData("text/plain", link.href);
+      };
+      links.append(link);
+      if (leds === dots && transparent === overlay) preview();
+    }
+  }
+}
+
+function raw(rgb, w, h) {
+  const frame = ctx.createImageData(w, h);
+  for (let i = 0, j = 0; i < rgb.length; i += 3, j += 4) {
+    frame.data[j] = rgb[i];
+    frame.data[j + 1] = rgb[i + 1];
+    frame.data[j + 2] = rgb[i + 2];
+    frame.data[j + 3] = transparent && !(rgb[i] || rgb[i + 1] || rgb[i + 2]) ? 0 : 255;
+  }
+  ctx.putImageData(frame, 0, 0);
+}
+
+function panel(bytes, w, h, pitch) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!transparent) {
+    ctx.fillStyle = "#05080d";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  const radius = Math.max(0.8, (100 - Math.min(75, Math.max(10, bytes[0]))) * pitch / 200);
+  const vivid = bytes[1];
+  function color(i) {
+    return "rgb(" + bytes[i] + "," + bytes[i+1] + "," + bytes[i+2] + ")";
+  }
+  function glow(x, y, i, size, gain) {
+    if (!(bytes[i] || bytes[i+1] || bytes[i+2])) return;
+    const gradient = ctx.createRadialGradient(x, y, 0, x, y, size);
+    gradient.addColorStop(0, color(i));
+    gradient.addColorStop(1, "transparent");
+    ctx.fillStyle = gradient;
+    ctx.globalAlpha = gain;
+    ctx.fillRect(x-size, y-size, size*2, size*2);
+  }
+  for (let i = 0; i < w*h; i++) {
+    const j = 2 + i*13;
+    if (transparent && !bytes[j]) continue;
+    const x = (i%w + 0.5)*pitch, y = (Math.floor(i/w) + 0.5)*pitch;
+    ctx.fillStyle = color(j+1);
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, 2*Math.PI);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < w*h; i++) {
+    const j = 2 + i*13;
+    if (!bytes[j]) continue;
+    const x = (i%w + 0.5)*pitch, y = (Math.floor(i/w) + 0.5)*pitch;
+    glow(x,y,j+4,pitch*(vivid ? 0.88 : 1.3),vivid ? 0.88 : 0.4);
+    glow(x,y,j+10,pitch*2.7,0.13);
+    glow(x,y,j+7,radius,1);
+  }
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+}
+
+let last, rendered;
+async function refresh() {
+  let delay = 66;
+  try {
+    const requested = revision;
+    const source = (leds ? "frame-led" : "frame") + (setup ? "?setup" : "");
+    const response = await fetch(source, { signal: AbortSignal.timeout(1500) });
+    if (!response.ok) throw Error();
+    const data = await response.arrayBuffer();
+    if (requested !== revision) { setTimeout(refresh, 0); return; }
+    const header = new DataView(data);
+    const w = header.getUint32(0, true), h = header.getUint32(4, true);
+    const bytes = new Uint8Array(data, 8);
+    if (!w || !h || bytes.length !== (leds ? w*h*13 + 2 : w*h*3)) throw Error();
+    const pitch = leds ? Math.max(1, Math.min(24, Math.floor(Math.min(innerWidth/w,
+      innerHeight/h, Math.sqrt(2073600/(w*h)))))) : 1;
+    if (canvas.width !== w*pitch || canvas.height !== h*pitch) {
+      canvas.width = w*pitch;
+      canvas.height = h*pitch;
+      last = null;
+    }
+    if (revision !== rendered || !last || bytes.length !== last.length || !bytes.every((b, i) => last[i] === b)) {
+      if (leds) panel(bytes, w, h, pitch);
+      else raw(bytes, w, h);
+      rendered = revision;
+      last = bytes;
+    }
+  } catch {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    last = null;
+    delay = 500;
+  }
+  setTimeout(refresh, delay);
+}
+refresh();
+</script>

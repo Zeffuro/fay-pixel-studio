@@ -25,7 +25,7 @@ pub(in crate::football) struct Preview<'a> {
     pub dwell: u64,
 }
 
-pub(super) fn sample(key: &str) -> (Match, Event) {
+pub(in crate::football) fn sample(key: &str) -> (Match, Event) {
     let mut m = Match::default();
     m.game.home = "ABC".into();
     m.game.away = "XYZ".into();

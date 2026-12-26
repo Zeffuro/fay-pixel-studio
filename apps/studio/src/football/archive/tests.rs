@@ -22,6 +22,36 @@ fn payload() -> Value {
     }]}, "gameInfo": {"venue": {"fullName": "The park"}}})
 }
 
+pub(in crate::football) fn history_fixture(path: &std::path::Path) -> Result<()> {
+    let mut store = Store::open(path)?;
+    for (id, day, away, name, shots) in [
+        ("12", 8, true, "Alex", 3),
+        ("99", 2, false, "Álex Silva", 1),
+    ] {
+        let mut data = payload();
+        data["header"]["id"] = json!(id);
+        data["header"]["competitions"][0]["date"] = json!(format!("2026-03-0{day}T08:00Z"));
+        data["rosters"] = json!([
+            {"team": {"id": if away { 20 } else { 10 }}, "roster": [
+                {"athlete":{"id":7,"displayName":name}, "jersey":"8", "starter":away,
+                 "stats":[{"name":"Shots","value":shots}]}
+            ]},
+            {"team":{"id": if away { 10 } else { 20 }}, "roster": [
+                {"athlete":{"id":71,"displayName":"Alex"},"jersey":"12","starter":true}
+            ]}
+        ]);
+        store.put("ned.1", data, None)?;
+    }
+    store.put("ned.1", payload(), None)?;
+    drop(store);
+    rusqlite::Connection::open(path)?.execute_batch(
+        "DELETE FROM game_listing;
+         INSERT INTO games VALUES ('14','all',0,'Bad','Bad',x'00');
+         INSERT INTO games SELECT '13',league,kickoff,teams,title,payload FROM games WHERE id='12';"
+    )?;
+    Ok(())
+}
+
 #[test]
 fn saved_inspector_uses_the_selected_merged_report_without_inventing_a_check_date() -> Result<()> {
     let mut db = Store::open(std::path::Path::new(":memory:"))?;

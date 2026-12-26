@@ -1,4 +1,8 @@
 #![forbid(unsafe_code)]
+mod components;
+pub use components::SceneIntro;
+mod library;
+pub use library::SceneLibrary;
 pub mod migration;
 pub mod playback;
 pub mod schedule;
@@ -39,6 +43,8 @@ pub struct Project {
     pub scenes: BTreeMap<String, Scene>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scene_order: Vec<String>,
+    #[serde(default, skip_serializing_if = "SceneLibrary::is_empty")]
+    pub scene_library: SceneLibrary,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub pixel_library: Arc<BTreeMap<String, Arc<str>>>,
     pub playlists: BTreeMap<String, Playlist>,
@@ -54,6 +60,7 @@ impl Default for Project {
             panels: vec![Panel::new("one", 0, 64, 16)],
             scenes: BTreeMap::new(),
             scene_order: Vec::new(),
+            scene_library: Default::default(),
             pixel_library: Default::default(),
             playlists: BTreeMap::from([("Main".into(), Playlist::default())]),
             selected: "Main".into(),
@@ -69,6 +76,7 @@ impl Project {
             panels,
             scenes,
             scene_order: _,
+            scene_library: _,
             pixel_library: _,
             playlists,
             selected,
@@ -151,6 +159,7 @@ impl Project {
             serial += 1
         }
         let id = format!("scene-{serial}");
+        self.scene_library.forget(&id);
         if !self.scene_order.is_empty() {
             self.scene_order.push(id.clone());
         }
@@ -195,6 +204,7 @@ impl Project {
     }
     pub fn validate(&self) -> Result<()> {
         ensure!(self.version == 1, "Unknown project version");
+        self.scene_library.validate(&self.scenes)?;
         ensure!(
             self.pixel_library
                 .keys()
@@ -206,6 +216,7 @@ impl Project {
             "Missing active playlist"
         );
         self.wall()?;
+        self.validate_components()?;
         for (id, list) in &self.playlists {
             for item in &list.items {
                 if let Target::Scene(scene) = &item.target {
@@ -267,10 +278,7 @@ impl Project {
         atomic_write(path, &bytes)
     }
     pub fn prepare(&self, reg: &Registry, id: &str) -> Result<PreparedScene> {
-        self.scenes
-            .get(id)
-            .context("Scene missing")?
-            .prepare(reg, self.wall()?.size())
+        self.resolved_scene(id)?.prepare(reg, self.wall()?.size())
     }
 }
 

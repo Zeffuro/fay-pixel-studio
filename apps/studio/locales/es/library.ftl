@@ -1,0 +1,14 @@
+library-all = Todas las escenas
+library-loose = Sin carpeta
+library-search = Buscar escena o carpeta
+library-empty = No hay escenas coincidentes
+library-reset = Quitar filtros
+library-star = Añadir a favoritos
+library-unstar = Quitar de favoritos
+library-folders = Carpetas
+library-move = Mover a carpeta
+library-new = Nueva carpeta
+library-rename = Renombrar carpeta
+library-delete = Eliminar carpeta
+library-keep = Se conservarán las escenas de esta carpeta.
+library-invalid = Elige un nombre único de 1 a 64 caracteres.

@@ -303,6 +303,10 @@ fn failed_native_blank_reports_the_failure_and_does_not_claim_success() -> Resul
     player.blank();
     let failed = wait(&player, |s| !s.playing || s.blanked);
     assert!(!failed.playing && !failed.blanked);
+    assert!(
+        !failed.output_failed,
+        "a rejected Blank must not relight the display"
+    );
     let error = failed.error.unwrap();
     assert!(error.contains("black not accepted") && error.contains("clear not confirmed"));
     Ok(())

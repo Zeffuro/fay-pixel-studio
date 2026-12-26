@@ -3,6 +3,7 @@ mod controls;
 #[cfg(test)]
 mod encoding;
 mod memory;
+mod recovery;
 mod setup;
 mod wall;
 use crate::{Editor, held::Request, startup::Startup};
@@ -50,6 +51,7 @@ pub struct DevicesUi {
     selected_panel: usize,
     pub startup: Startup,
     pub live: bool,
+    pub(super) recovery: recovery::Recovery,
     confirm: Option<(String, u8)>,
 }
 
@@ -63,6 +65,7 @@ impl DevicesUi {
     }
 
     pub fn cancel(&mut self) {
+        self.recovery.clear();
         self.pending_insert = None;
         self.restart = None;
         self.pending_scene = None;
@@ -131,8 +134,21 @@ fn open(
                 &panel.address,
                 prefs.transfer,
                 cancelled,
-            )?
+            )
+            .map_err(recovery::connect_error)?
             .with_slot_delay(prefs.slot_delay(&panel.address))
+            .with_live_return(
+                prefs
+                    .direct_returns
+                    .get(&panel.address.trim().to_ascii_uppercase())
+                    .copied(),
+            )
+            .with_handoff(
+                prefs
+                    .handoff_ms
+                    .get(&panel.address.trim().to_ascii_uppercase())
+                    .copied(),
+            )
             .with_rhythm_return(prefs.rhythm_return(&panel.address));
             let info = display.info();
             ensure!(
@@ -143,6 +159,7 @@ fn open(
                 slot: panel.slot,
                 info,
                 writes: display.writes(),
+                handoff: display.handoff(),
             });
             ensure!(!cancelled.load(Ordering::Acquire), "Cancelled");
             match delivery {
@@ -264,6 +281,12 @@ impl Editor {
         transient: bool,
     ) {
         self.message.clear();
+        self.devices.recovery.arm(
+            &self.doc,
+            scene.as_ref(),
+            temporary.is_some() || self.devices.pending_insert.is_some(),
+            self.devices.startup.retry_limit,
+        );
         self.devices.pending_scene = scene;
         self.devices.cancelled.store(false, Ordering::Release);
         let cancelled = self.devices.cancelled.clone();
@@ -372,7 +395,7 @@ impl Editor {
                             Ok(()) => {
                                 self.devices.connections = connections;
                                 self.devices.live = true;
-                                self.output = true;
+                                self.output = !self.settings.defaults.studio_mode;
                             }
                             Err(e) => self.message = e.to_string(),
                         }
@@ -401,7 +424,7 @@ impl Editor {
                                 self.held.attach(handle, request);
                                 self.devices.connections = connections;
                                 self.devices.live = true;
-                                self.output = true;
+                                self.output = !self.settings.defaults.studio_mode;
                             }
                             Err(e) => self.message = e.to_string(),
                         }
@@ -426,6 +449,17 @@ impl Editor {
                         *prefs = migrated;
                     }
                     self.running = crate::preview::Timeline::new(&project);
+                    self.insights.plan(
+                        &project,
+                        &self.registry,
+                        match &route {
+                            Route::Clips(_, plan) => {
+                                Some(plan.as_ref().map_or(&[][..], SlotPlan::order))
+                            }
+                            Route::Stream(_) => None,
+                        },
+                        prefs,
+                    );
                     self.running.rotation = rotation;
                     self.running.temporary = original.is_some() && !rotation;
                     let result = match route {
@@ -443,19 +477,28 @@ impl Editor {
                     if let Err(e) = result {
                         self.message = e.to_string()
                     } else {
+                        self.insights.start_plan(self.player.status().playback_id);
                         self.devices.connections = connections;
                         self.devices.live = true;
-                        self.output = true;
+                        self.output = !self.settings.defaults.studio_mode;
                     }
                 }
-                Ok(Err(err)) => self.message = format!("{err:#}"),
+                Ok(Err(err)) => {
+                    self.message = format!("{err:#}");
+                    self.insights.record_error(&self.message);
+                    if recovery::is_connect_error(&err) {
+                        self.devices.recovery.fail(std::time::Instant::now());
+                    }
+                }
                 Err(_) => self.message = self.lang.t("error"),
             }
         }
     }
 
     pub fn connecting(&self) -> bool {
-        self.devices.connect.is_some() || self.devices.restart.is_some()
+        self.devices.connect.is_some()
+            || self.devices.restart.is_some()
+            || self.devices.recovery.waiting()
     }
     pub fn busy(&self) -> bool {
         self.connecting()
@@ -465,6 +508,9 @@ impl Editor {
             || self.devices.controls.busy()
     }
     pub fn displays(&mut self, ui: &mut Ui) {
+        if ui.button(self.lang.t("diagnostics-title")).clicked() {
+            self.open_diagnostics();
+        }
         let old = self.devices.startup.clone();
         let mut start = false;
         let t = |key| self.lang.t(key);
@@ -480,6 +526,15 @@ impl Editor {
         });
         ui.separator();
         let startup = &mut self.devices.startup;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(t("reconnect-limit"));
+            ui.add_enabled(
+                !self.snapshot.playing
+                    && !self.devices.recovery.waiting()
+                    && self.devices.connect.is_none(),
+                egui::DragValue::new(&mut startup.retry_limit).range(0..=8),
+            );
+        });
         ui.add_enabled_ui(!startup.address.is_empty(), |ui| {
             ui.checkbox(&mut startup.autoplay, t("autoplay"));
         });
@@ -519,6 +574,7 @@ impl Editor {
                 && !self.devices.startup.stream
             {
                 bluetooth::rhythm_picker(ui, &self.lang, &mut self.devices.startup, &panel.address);
+                recovery::return_picker(ui, &self.lang, &mut self.devices.startup, &panel.address);
             }
             if self.doc.panels.len() == 1 {
                 ui.checkbox(&mut self.devices.startup.stream, t("stream-frames"))

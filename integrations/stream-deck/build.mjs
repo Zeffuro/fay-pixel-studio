@@ -9,13 +9,19 @@ manifest.Actions.unshift(...namedActions(manifest.UUID));
 const out = "dist/" + manifest.UUID + ".sdPlugin";
 for (const dir of ["bin", "images", "ui"]) await mkdir(out + "/" + dir, { recursive: true });
 
-const assets = ["ui/native.js", "ui/native.html", "images/category.svg", "images/button.svg", "images/key.svg",
-                "ui/index.html", "ui/style.css", "ui/inspector.js"];
+const assets = [
+  "ui/native.js", "ui/native.html", "ui/index.html", "ui/style.css", "ui/inspector.js", "ui/common.js",
+  "images/category.svg", "images/button.svg", "images/key.svg"
+];
 const images = actionImages();
 const languages = ["de", "es", "fr", "ja", "ko", "zh_CN", "zh_TW"];
-const allowed = new Set([...assets, ...Object.keys(images).map(name => "images/" + name),
-  ...languages.map(language => language + ".json"), "ui/i18n.js",
-  "manifest.json", manifest.CodePath, "images/plugin.png", "images/plugin@2x.png", "LICENSE.txt", "THIRD-PARTY.txt"]);
+const allowed = new Set([
+  ...assets,
+  ...Object.keys(images).map(name => "images/" + name),
+  ...languages.map(language => language + ".json"),
+  "ui/i18n.js", "manifest.json", manifest.CodePath,
+  "images/plugin.png", "images/plugin@2x.png", "LICENSE.txt", "THIRD-PARTY.txt"
+]);
 for (const path of await readdir(out, { recursive: true })) {
   if (!["bin", "images", "ui"].includes(path) && !allowed.has(path.replaceAll("\\", "/"))) {
     throw new Error("Unexpected file in plugin staging directory: " + path);

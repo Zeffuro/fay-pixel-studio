@@ -13,6 +13,7 @@ getrandom = "0.4"
 aws-lc-rs = { version = "1.20", default-features = false, features = ["non-fips"] }
 zeroize = "1.9"
 httparse = "1"
+tungstenite = "0.29"
 sha2 = "0.10"
 semver = "1"
 url = "2"

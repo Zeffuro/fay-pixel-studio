@@ -71,6 +71,7 @@ var-donation-amount = 最近赞助金额
 var-donation-currency = 最近赞助币种
 var-donation-message = 最近赞助留言
 var-donation-service = 最近赞助平台
+var-donation-total = 本次会话总额（所选货币）
 var-donation-count = 本次会话的赞助
 stream-sample = 测试数据
 stream-sample-message = 消息

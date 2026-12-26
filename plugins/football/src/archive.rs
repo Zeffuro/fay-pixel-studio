@@ -52,6 +52,7 @@ pub struct Player {
     pub away: bool,
     pub jersey: String,
     pub position: String,
+    pub formation_place: Option<u8>,
     pub starter: bool,
     pub stats: Vec<[String; 2]>,
     pub headshot: String,
@@ -298,6 +299,9 @@ fn rosters(data: &mut Match, payload: &Value) -> Result<()> {
                     48,
                 ),
                 starter: row["starter"] == true,
+                formation_place: id(&row["formationPlace"])
+                    .and_then(|n| n.parse().ok())
+                    .filter(|n| (1..=11).contains(n)),
                 stats: stats(row).map(|(_, pair)| pair).collect(),
                 headshot,
             });

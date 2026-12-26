@@ -1,6 +1,6 @@
 {
   "name": "fay-pixel-studio-stream-deck",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "license": "MIT",
   "type": "commonjs",

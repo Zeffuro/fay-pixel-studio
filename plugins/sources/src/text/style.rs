@@ -202,7 +202,6 @@ impl Strip {
         let width = self.width + 2 * radius;
         let height = self.height + 2 * radius;
         let mut mask = vec![0u8; (width * height) as usize];
-        // Two one-dimensional max filters give the square stroke around each lit pixel.
         for (row, src) in self.mask.chunks_exact(self.width as usize).enumerate() {
             let start = row * width as usize;
             for (x, &alpha) in src.iter().enumerate() {
@@ -455,15 +454,10 @@ enum Pass {
 mod tests {
     use super::super::{Text, descriptor};
     use crate::panel_text;
+    use crate::tests::frame;
     use pixel_core::Source;
     use serde_json::json;
     use std::collections::HashSet;
-
-    fn frame(source: &dyn Source, size: (u32, u32), ms: u64) -> Vec<[u8; 4]> {
-        let mut pixels = vec![[0; 4]; (size.0 * size.1) as usize];
-        source.paint(ms, &mut pixels);
-        pixels
-    }
 
     #[test]
     fn native_and_rendered_letters_use_the_same_unmirrored_bitmaps() {

@@ -9,6 +9,7 @@ pub(super) struct Rotation {
     pub(super) knob: Pos2,
     side: usize,
     offset: f32,
+    key_rotation: f32,
 }
 
 impl Rotation {
@@ -22,6 +23,7 @@ impl Rotation {
             knob,
             side,
             offset,
+            key_rotation: layer.rotation,
         }
     }
 
@@ -56,6 +58,7 @@ impl Rotation {
         if snap {
             angle = (angle / 15.).round() * 15.;
         }
+        angle -= self.key_rotation;
         let turns = ((layer.angle - angle) / 360.).round();
         layer.angle = (angle + turns * 360.) % 360.;
     }
@@ -166,7 +169,17 @@ mod tests {
                     |ui| {
                         let (_, response) =
                             ui.allocate_exact_size(vec2(760., 300.), Sense::click_and_drag());
-                        view.interact(ui, &response, canvas, &mut scene, &mut selected, (64, 16));
+                        view.interact(
+                            ui,
+                            &response,
+                            canvas,
+                            &mut scene,
+                            &mut selected,
+                            &pixel_show::playback::Snapshot {
+                                size: (64, 16),
+                                ..Default::default()
+                            },
+                        );
                         if view.drag_active && !view.drag_recorded {
                             view.drag_recorded = true;
                             records += 1;

@@ -10,7 +10,7 @@ pub(crate) fn edit(ui: &mut Ui, lang: &I18n, rgb: &mut [u8; 3]) -> bool {
     } else {
         Color32::WHITE
     };
-    let label = egui::RichText::new(format!("#{r:02X}{g:02X}{b:02X}"))
+    let label = egui::RichText::new(crate::theme::hex_label(old))
         .monospace()
         .color(ink);
     let button = ui.add_sized(
@@ -27,7 +27,7 @@ pub(crate) fn edit(ui: &mut Ui, lang: &I18n, rgb: &mut [u8; 3]) -> bool {
 }
 
 fn picker(ui: &mut Ui, lang: &I18n, rgb: &mut [u8; 3]) {
-    // Preserve the hue when black or grey has no recoverable hue.
+    // Grayscale RGB loses the selected hue.
     let id = ui.make_persistent_id("hsv");
     let mut hsv = ui
         .data_mut(|data| data.get_temp::<Hsva>(id))
@@ -39,7 +39,7 @@ fn picker(ui: &mut Ui, lang: &I18n, rgb: &mut [u8; 3]) {
 
     ui.horizontal(|ui| {
         ui.label("HEX");
-        hex_editor(ui, lang, rgb);
+        crate::theme::hex_editor(ui, lang, rgb, ui.make_persistent_id("hex"), 76.);
         let [r, g, b] = *rgb;
         egui::color_picker::show_color(
             ui,
@@ -133,37 +133,6 @@ fn spectrum(ui: &mut Ui, hsv: &mut Hsva) {
     }
 }
 
-fn hex_editor(ui: &mut Ui, lang: &I18n, rgb: &mut [u8; 3]) {
-    let id = ui.make_persistent_id("hex");
-    let mut draft = ui
-        .data_mut(|data| data.remove_temp::<([u8; 3], String)>(id))
-        .filter(|(source, _)| source == rgb)
-        .map(|(_, text)| text)
-        .unwrap_or_else(|| format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]));
-    let response = ui.add(
-        egui::TextEdit::singleline(&mut draft)
-            .id(id)
-            .font(egui::TextStyle::Monospace)
-            .desired_width(76.),
-    );
-    let text = draft.trim();
-    if let Some(value) = crate::theme::hex_rgb(text) {
-        if response.lost_focus() || (response.changed() && text.len() >= 6) {
-            *rgb = value;
-        }
-    } else {
-        ui.painter().hline(
-            response.rect.x_range(),
-            response.rect.bottom(),
-            (1., ui.visuals().error_fg_color),
-        );
-    }
-    if response.has_focus() {
-        ui.data_mut(|data| data.insert_temp(id, (*rgb, draft)));
-    }
-    response.on_hover_text(lang.t("theme-hex"));
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,6 +171,7 @@ mod tests {
         assert_eq!(click(egui::pos2(80., 165.)), [0; 3]);
         assert_eq!(click(egui::pos2(120., 76.)), [64, 128, 64]);
     }
+
     #[test]
     fn hex_drafts_commit_only_when_complete_and_yield_to_external_changes() {
         let ctx = egui::Context::default();
@@ -223,7 +193,7 @@ mod tests {
                 },
                 |ui| {
                     ui.memory_mut(|m| m.request_focus(ui.make_persistent_id("hex")));
-                    hex_editor(ui, &lang, rgb);
+                    crate::theme::hex_editor(ui, &lang, rgb, ui.make_persistent_id("hex"), 76.);
                 },
             );
             *rgb

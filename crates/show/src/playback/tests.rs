@@ -63,12 +63,41 @@ fn wait(playback: &Playback, ready: impl Fn(&Snapshot) -> bool) -> Snapshot {
 }
 
 #[test]
+fn seeking_through_a_transition_matches_rendered_output_and_preview() -> Result<()> {
+    let player = Playback::new(Arc::new(registry()));
+    let output = VirtualOutput::default();
+    let mut doc = project(&[80, 120], 10_000);
+    doc.playlist_mut().transition.style = pixel_core::TransitionStyle::Fade;
+    player.play(doc.clone(), vec![Box::new(output.clone())])?;
+    wait(&player, |s| s.sent > 0);
+    player.pause();
+    wait(&player, |s| s.paused);
+    player.seek(1, 250);
+    let at = wait(&player, |s| s.index == 1 && !s.paused);
+    let red = 80 + (40 * at.elapsed_ms.min(500) + 250) / 500;
+    assert_eq!(at.frame[0][0], red as u8);
+    wait(&player, |_| {
+        output
+            .latest()
+            .is_some_and(|wire| (50..=60).contains(&wire.pixels[0][0]))
+    });
+    player.preview_at(doc, 1, 250)?;
+    let preview = wait(&player, |s| s.index == 1 && s.elapsed_ms >= 250);
+    let red = 80 + (40 * preview.elapsed_ms.min(500) + 250) / 500;
+    assert_eq!(preview.frame[0][0], red as u8);
+    Ok(())
+}
+
+#[test]
 fn pause_next_resume_and_stop_drive_live_and_preview_pixels() -> Result<()> {
     let player = Playback::new(Arc::new(registry()));
     let output = VirtualOutput::default();
     player.play(project(&[80, 120], 10_000), vec![Box::new(output.clone())])?;
     let initial = wait(&player, |s| s.elapsed_ms > 0 && s.sent > 0);
     assert_eq!(initial.scene, "Color 80");
+    assert_eq!(initial.routes.len(), 1);
+    assert_eq!(initial.routes[0].sent, initial.sent);
+    assert!(initial.routes[0].last_write.is_some());
     assert_eq!(initial.size, (2, 1));
     assert_eq!(initial.frame[0], [80, initial.elapsed_ms as u8, 0]);
     assert_eq!(output.latest().unwrap().pixels[0][0], 40);

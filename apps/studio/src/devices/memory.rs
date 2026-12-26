@@ -29,6 +29,7 @@ const MAX_CANDIDATES: usize = 64;
 mod tests;
 
 struct Batch {
+    live: Vec<usize>,
     indices: Vec<usize>,
     count: usize,
     keys: Vec<Fingerprint>,
@@ -38,6 +39,7 @@ struct Batch {
 
 #[derive(Clone, Copy)]
 enum Candidate {
+    Live,
     Program,
     Banner,
     Temporary,
@@ -57,6 +59,7 @@ impl Batch {
         let wall = doc.wall()?;
         let sequence = doc.sequence()?;
         let mut batch = Self {
+            live: vec![],
             indices: vec![],
             count: sequence.items().len(),
             keys: vec![],
@@ -81,6 +84,7 @@ impl Batch {
                 candidate
             };
             match candidate {
+                Candidate::Live => batch.live.push(index),
                 Candidate::Program => programs += 1,
                 Candidate::Banner => banner = true,
                 Candidate::Temporary => (),
@@ -103,11 +107,10 @@ impl Batch {
             }
             return Ok(Candidate::Program);
         }
-        if scene.requires_live_input()
-            || scene.holds_last_frame()
-            || !(10..=10_000).contains(&ms)
-            || !ms.is_multiple_of(10)
-        {
+        if scene.requires_live_input() {
+            return Ok(Candidate::Live);
+        }
+        if scene.holds_last_frame() || !(10..=10_000).contains(&ms) || !ms.is_multiple_of(10) {
             return Ok(Candidate::Temporary);
         }
         let mut frames = sample(scene, wall, ms)?;
@@ -149,7 +152,11 @@ impl Batch {
         for (index, slot) in self.indices.into_iter().zip(layout.order) {
             order[index] = (slot != 0).then_some(slot);
         }
-        Some(SlotPlan::mixed(order, updates).with_events(events))
+        Some(
+            SlotPlan::mixed(order, updates)
+                .with_live_frames(self.live)
+                .with_events(events),
+        )
     }
 }
 
@@ -179,6 +186,9 @@ fn choose_at(
     }
     let sequence = doc.sequence()?;
     let wall = doc.wall()?;
+    if doc.playlist().transition.active() {
+        return Ok(Delivery::Temporary);
+    }
     let eligible = sequence.looped() && !sequence.items().is_empty();
     let capacity = prefs.capacity(&panel.address);
     let legacy =
@@ -192,7 +202,8 @@ fn choose_at(
             ensure!(!cancelled.load(Ordering::Acquire), "Cancelled");
             if seen.insert(&cue.scene_id)
                 && doc.scenes[&cue.scene_id].layers.iter().any(|layer| {
-                    layer.visible && layer.opacity > 0 && registry.is_live_layer(layer)
+                    layer.is_visible()
+                        && (layer.component_id().is_some() || registry.is_live_layer(layer))
                 })
             {
                 let scene = doc.prepare(registry, &cue.scene_id)?;
@@ -276,6 +287,8 @@ fn slot_hint(doc: &Project, prefs: &Startup) -> &'static str {
         "slot-display"
     } else if prefs.stream {
         "slot-stream"
+    } else if doc.playlist().transition.active() {
+        "scene-transition-hint"
     } else if prefs.capacity(&panel.address) == 0 {
         "slot-assign"
     } else if !doc.playlist().looped {

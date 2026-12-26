@@ -1,6 +1,6 @@
 use super::*;
-use crate::{football::feed::EventIcons, i18n::Language};
-use egui::{Context, Event, FullOutput, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape};
+use crate::{football::feed::EventIcons, i18n::Language, test_ui::visible};
+use egui::{Context, Event, FullOutput, Modifiers, Pos2, RawInput, Rect, Shape};
 use pixel_football::archive::{Event as Play, Kind, Player};
 
 fn fixture() -> Viewer {
@@ -52,35 +52,9 @@ fn frame(viewer: &mut Viewer, ctx: &Context, events: Vec<Event>) -> FullOutput {
     )
 }
 
-fn find(frame: &FullOutput, label: &str) -> Option<Pos2> {
-    frame.shapes.iter().find_map(|s| {
-        if let Shape::Text(t) = &s.shape
-            && t.galley.text().contains(label)
-        {
-            let at = t.pos + t.galley.size() * 0.5;
-            if s.clip_rect.contains(at) {
-                return Some(at);
-            }
-        }
-        None
-    })
-}
-
 fn click(viewer: &mut Viewer, ctx: &Context, pos: Pos2) {
-    for pressed in [true, false] {
-        frame(
-            viewer,
-            ctx,
-            vec![
-                Event::PointerMoved(pos),
-                Event::PointerButton {
-                    pos,
-                    pressed,
-                    button: PointerButton::Primary,
-                    modifiers: Modifiers::NONE,
-                },
-            ],
-        );
+    for events in crate::test_ui::primary_click(pos) {
+        frame(viewer, ctx, events);
     }
 }
 
@@ -151,8 +125,8 @@ fn filtered_double_click_reveals_the_selected_reserve_and_stats() {
     let mut viewer = fixture();
     viewer.search = "#34".into();
     let first = frame(&mut viewer, &ctx, vec![]);
-    let at = find(&first, "In #34 Player 34").unwrap();
-    assert!(find(&first, "Yellow").is_none());
+    let at = visible(&first, "In #34 Player 34").unwrap();
+    assert!(visible(&first, "Yellow").is_none());
     click(&mut viewer, &ctx, at);
     assert!(viewer.options.mode == Mode::One);
     assert_eq!(viewer.options.event, 1);
@@ -165,9 +139,9 @@ fn filtered_double_click_reveals_the_selected_reserve_and_stats() {
     for _ in 0..28 {
         last = frame(&mut viewer, &ctx, vec![]);
     }
-    assert!(find(&last, "Shots 34").is_some());
-    assert!(find(&last, "#34 Player 34    MF    Substitute").is_some());
-    assert!(find(&last, "#1 Player 1    MF").is_none());
+    assert!(visible(&last, "Shots 34").is_some());
+    assert!(visible(&last, "#34 Player 34    MF    Substitute").is_some());
+    assert!(visible(&last, "#1 Player 1    MF").is_none());
 }
 
 #[test]
@@ -176,7 +150,7 @@ fn keyboard_can_open_either_participant_after_selecting_a_substitution() {
         let ctx = Context::default();
         let mut viewer = fixture();
         let first = frame(&mut viewer, &ctx, vec![]);
-        click(&mut viewer, &ctx, find(&first, "In #34").unwrap());
+        click(&mut viewer, &ctx, visible(&first, "In #34").unwrap());
         frame(&mut viewer, &ctx, vec![]);
         let mut press = |key| {
             for pressed in [true, false] {
@@ -207,7 +181,7 @@ fn outgoing_player_link_opens_the_other_report() {
     let ctx = Context::default();
     let mut viewer = fixture();
     let first = frame(&mut viewer, &ctx, vec![]);
-    let at = find(&first, "Out #18").unwrap();
+    let at = visible(&first, "Out #18").unwrap();
     click(&mut viewer, &ctx, at);
     let buttons = frame(&mut viewer, &ctx, vec![]);
     let link = buttons

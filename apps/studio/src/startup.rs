@@ -13,6 +13,9 @@ pub(crate) use launch::Launch;
 pub struct Startup {
     pub address: String,
     pub autoplay: bool,
+    pub retry_limit: u8,
+    pub direct_returns: std::collections::BTreeMap<String, u16>,
+    pub handoff_ms: std::collections::BTreeMap<String, u16>,
     #[serde(alias = "compatible", deserialize_with = "read_transfer")]
     pub transfer: Transfer,
     pub stream: bool,

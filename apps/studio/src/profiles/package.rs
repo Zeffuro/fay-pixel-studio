@@ -42,13 +42,35 @@ struct Manifest {
     project: Project,
 }
 
+fn retain_scenes(doc: &mut Project, mut pending: Vec<String>) -> Result<()> {
+    let mut keep = HashSet::new();
+    while let Some(id) = pending.pop() {
+        let scene = doc.scenes.get(&id).context("Missing scene")?;
+        if keep.insert(id) {
+            pending.extend(
+                scene
+                    .layers
+                    .iter()
+                    .filter_map(|l| l.component_id().map(str::to_owned)),
+            );
+        }
+    }
+    doc.scenes.retain(|key, _| keep.contains(key));
+    let library = &mut doc.scene_library;
+    library.favorites.retain(|id| keep.contains(id));
+    library.assignments.retain(|id, _| keep.contains(id));
+    let used: HashSet<_> = library.assignments.values().collect();
+    library.folders.retain(|name| used.contains(name));
+    Ok(())
+}
+
 fn select(doc: &mut Project, scope: &Scope) -> Result<()> {
     match scope {
         Scope::Backup => return Ok(()),
         Scope::All => {}
         Scope::Scene(id) => {
             ensure!(doc.scenes.contains_key(id), "Missing scene");
-            doc.scenes.retain(|key, _| key == id);
+            retain_scenes(doc, vec![id.clone()])?;
             let default = Project::default();
             doc.playlists = default.playlists;
             doc.selected = default.selected;
@@ -72,7 +94,7 @@ fn select(doc: &mut Project, scope: &Scope) -> Result<()> {
                 }
             }
             doc.playlists.retain(|key, _| lists.contains(key));
-            doc.scenes.retain(|key, _| scenes.contains(key));
+            retain_scenes(doc, scenes.into_iter().collect())?;
             doc.selected.clone_from(id);
         }
     }

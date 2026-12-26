@@ -1,10 +1,11 @@
 use super::Action;
-use crate::{Editor, Project, held::Request};
+use crate::{Editor, I18n, Project, Snapshot, held::Request};
 use pixel_outputs::Panel;
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Menu {
+    pub status: Option<&'static str>,
     pub manual: bool,
     pub timed: bool,
     pub can_manual: bool,
@@ -26,17 +27,54 @@ pub(super) struct Entry {
 }
 
 impl Menu {
+    fn switch_blocker(
+        s: &Snapshot,
+        manual: bool,
+        dialog: bool,
+        busy: bool,
+    ) -> Option<&'static str> {
+        if dialog {
+            Some("tray-dialog")
+        } else if busy {
+            Some("tray-busy")
+        } else if s.blanked {
+            Some("tray-blanked")
+        } else if s.paused || s.suspension_requested {
+            Some("tray-paused")
+        } else if s.schedule_pending != 0 || (s.playing && !manual && s.duration_ms == 0) {
+            Some("tray-interrupt")
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn show_label(&self, lang: &I18n) -> String {
+        let show = lang.t("tray-show");
+        match self.status {
+            Some(key) => format!("{show} — {}", lang.t(key)),
+            None => show,
+        }
+    }
+
+    pub(super) fn target_label(lang: &I18n, label: String, empty: bool) -> String {
+        if empty {
+            format!("{label} ({})", lang.t("tray-empty"))
+        } else {
+            label
+        }
+    }
+
     pub(super) fn new(e: &Editor) -> Self {
         let s = &e.snapshot;
         let manual = e.held.active();
-        let ready = !e.busy() && !e.closing && e.pending.is_none() && !e.profiles.editing();
-        let switch = ready
-            && !s.blanked
-            && !s.paused
-            && s.schedule_pending == 0
-            && (!s.playing || manual || s.duration_ms != 0);
+        let dialog = e.pending.is_some() || e.profiles.editing() || e.devices.setup_open();
+        let busy = e.busy() || e.closing;
+        let ready = !busy && !dialog;
+        let status = Self::switch_blocker(s, manual, dialog, busy);
+        let switch = status.is_none();
         let playing = s.playing && !e.connecting();
         let mut menu = Self {
+            status,
             manual,
             timed: playing && !manual && !s.schedule_standalone && s.duration_ms != 0,
             can_manual: switch && !e.doc.scenes.is_empty(),
@@ -58,11 +96,18 @@ impl Menu {
         } else {
             None
         };
-        menu.targets(&e.doc, e.held.scene_id(), list, switch);
+        menu.targets(&e.doc, e.held.scene_id(), list, switch, &e.lang);
         menu
     }
 
-    fn targets(&mut self, doc: &Project, scene: Option<&str>, list: Option<&str>, enabled: bool) {
+    fn targets(
+        &mut self,
+        doc: &Project,
+        scene: Option<&str>,
+        list: Option<&str>,
+        enabled: bool,
+        lang: &I18n,
+    ) {
         let mut counts = HashMap::new();
         for item in doc.scenes.values() {
             *counts.entry(&item.name).or_insert(0) += 1;
@@ -92,7 +137,11 @@ impl Menu {
             .iter()
             .map(|(name, playlist)| Entry {
                 id: name.clone(),
-                label: name.replace(char::is_control, " "),
+                label: Self::target_label(
+                    lang,
+                    name.replace(char::is_control, " "),
+                    playlist.items.is_empty(),
+                ),
                 active: list == Some(name),
                 enabled: enabled && !playlist.items.is_empty(),
             })
@@ -117,6 +166,7 @@ pub(crate) struct Stopped {
     playback: u64,
     panels: Option<Vec<Panel>>,
     target: Target,
+    staged: bool,
 }
 
 enum Target {
@@ -145,6 +195,7 @@ impl Stopped {
         };
         Some(Self {
             playback: s.playback_id,
+            staged: e.settings.defaults.studio_mode,
             panels: e.devices.live.then(|| e.doc.panels.clone()),
             target,
         })
@@ -166,6 +217,7 @@ impl Stopped {
 
 impl Editor {
     pub(crate) fn stop_playback(&mut self) {
+        self.devices.recovery.clear();
         self.stopped = Stopped::capture(self);
         self.scheduler.stop_waiting();
         self.stream.cancel_pending_output();
@@ -185,7 +237,21 @@ impl Editor {
         if self.snapshot.playing {
             self.player.resume();
         } else if let Some(stop) = self.stopped.take().filter(|s| s.valid(self)) {
+            let staged = stop.staged || self.settings.defaults.studio_mode;
             match stop.target {
+                Target::Scene(request) if staged => {
+                    self.present_resolved(request, stop.panels.is_some())
+                }
+                Target::Playlist { .. } | Target::Rotation if staged => {
+                    let rotation = self.running.rotation;
+                    if let Some(project) = self.running.captured_program().cloned() {
+                        if stop.panels.is_some() {
+                            self.play_project(project, !rotation);
+                        } else if self.preview_program(project) {
+                            self.running.rotation = rotation;
+                        }
+                    }
+                }
                 Target::Scene(mut request) => {
                     if let Some(id) = &request.id {
                         request.scene = self.doc.scenes[id].clone();
@@ -220,6 +286,50 @@ impl Editor {
         }
     }
 
+    pub(crate) fn follow_program(&mut self, target: pixel_timeline::Target) {
+        let display = if self.snapshot.playing {
+            self.devices.live
+        } else {
+            self.has_display()
+        };
+        match target {
+            pixel_timeline::Target::Scene(id) => {
+                if Menu::new(self).allows(&Action::Scene(id.clone())) {
+                    let request = Request {
+                        scene: self.doc.scenes[&id].clone(),
+                        id: Some(id),
+                    };
+                    self.present_on(request, display);
+                }
+            }
+            pixel_timeline::Target::Playlist(name) => {
+                let action = Action::Playlist(name.clone());
+                if !Menu::new(self).allows(&action) {
+                    return;
+                }
+                let mut project = self.doc.clone();
+                project.selected = name;
+                if let Err(error) = project.sequence().and_then(|seq| {
+                    let mut checked = std::collections::HashSet::new();
+                    for clip in seq.items() {
+                        if checked.insert(&clip.scene_id) {
+                            project.prepare(&self.registry, &clip.scene_id)?;
+                        }
+                    }
+                    Ok(())
+                }) {
+                    self.message = format!("{error:#}");
+                    return;
+                }
+                if display {
+                    self.play_temporary(project);
+                } else {
+                    self.preview_program(project);
+                }
+            }
+        }
+    }
+
     pub(super) fn tray_action(&mut self, action: Action) {
         if matches!(action, Action::Show | Action::Quit) || !Menu::new(self).allows(&action) {
             return;
@@ -251,6 +361,40 @@ impl Editor {
             _ => {}
         }
     }
+}
+
+#[test]
+fn temporary_switch_blockers_clear_without_rebuilding_the_project() {
+    let mut snapshot = Snapshot {
+        playing: true,
+        ..Default::default()
+    };
+    let blocker = |s: &Snapshot| Menu::switch_blocker(s, false, false, false);
+    assert_eq!(blocker(&snapshot), Some("tray-interrupt"));
+    assert_eq!(Menu::switch_blocker(&snapshot, true, false, false), None);
+    snapshot.duration_ms = 2000;
+    assert_eq!(blocker(&snapshot), None);
+    snapshot.schedule_pending = 1;
+    assert_eq!(blocker(&snapshot), Some("tray-interrupt"));
+    snapshot.schedule_pending = 0;
+    snapshot.suspension_requested = true;
+    assert_eq!(blocker(&snapshot), Some("tray-paused"));
+    snapshot.suspension_requested = false;
+    snapshot.paused = true;
+    assert_eq!(blocker(&snapshot), Some("tray-paused"));
+    snapshot.blanked = true;
+    assert_eq!(blocker(&snapshot), Some("tray-blanked"));
+    assert_eq!(
+        Menu::switch_blocker(&snapshot, false, false, true),
+        Some("tray-busy")
+    );
+    assert_eq!(
+        Menu::switch_blocker(&snapshot, false, true, true),
+        Some("tray-dialog")
+    );
+    snapshot.blanked = false;
+    snapshot.paused = false;
+    assert_eq!(blocker(&snapshot), None);
 }
 
 #[test]
@@ -290,7 +434,8 @@ fn menu_preserves_scene_order_and_checks_the_running_playlist() {
     doc.playlists.insert("Other".into(), doc.playlist().clone());
     doc.playlists.insert("Empty".into(), Default::default());
     let mut menu = Menu::default();
-    menu.targets(&doc, Some(&second), Some("Other"), true);
+    let lang = I18n::new(crate::i18n::Language::English);
+    menu.targets(&doc, Some(&second), Some("Other"), true, &lang);
     assert_eq!(menu.scenes[0].id, second);
     assert!(menu.scenes[0].active);
     assert_ne!(menu.scenes[0].label, menu.scenes[1].label);
@@ -300,10 +445,18 @@ fn menu_preserves_scene_order_and_checks_the_running_playlist() {
     assert!(menu.allows(&Action::Playlist("Other".into())));
     assert!(!menu.allows(&Action::Playlist("Empty".into())));
     assert_eq!(
+        menu.playlists
+            .iter()
+            .find(|row| row.id == "Empty")
+            .unwrap()
+            .label,
+        "Empty (Empty)"
+    );
+    assert_eq!(
         menu.playlists.iter().find(|row| row.active).unwrap().id,
         "Other"
     );
-    menu.targets(&doc, None, None, false);
+    menu.targets(&doc, None, None, false, &lang);
     assert!(!menu.allows(&Action::Scene(second)));
     assert!(!menu.allows(&Action::Playlist("Other".into())));
 }

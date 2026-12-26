@@ -6,6 +6,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+pixel-core.workspace = true
 serde.workspace = true
 
 [dev-dependencies]

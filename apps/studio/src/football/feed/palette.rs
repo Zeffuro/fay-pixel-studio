@@ -33,30 +33,32 @@ impl Options {
     }
 
     pub(in crate::football) fn palette_ui(&mut self, ui: &mut Ui, lang: &I18n) {
-        ui.collapsing(lang.t("styles-score"), |ui| {
-            let mut active = self.visuals.palette.is_some();
-            if ui.checkbox(&mut active, lang.t("styles-custom")).changed() {
-                self.visuals.palette = active.then_some(Palette {
-                    lettering: Default::default(),
-                    colors: [
-                        [103, 226, 255],
-                        [255, 159, 115],
-                        [255; 3],
-                        [245, 242, 187],
-                        [255, 55, 50],
-                    ],
-                });
-            }
-            if let Some(palette) = &mut self.visuals.palette {
-                palette.lettering.ui(ui, lang);
-                for ((_, label), color) in COLORS.iter().zip(&mut palette.colors) {
-                    ui.push_id(label, |ui| {
-                        ui.label(lang.t(label));
-                        inspector::edit_color(ui, lang, color);
+        eframe::egui::CollapsingHeader::new(lang.t("styles-score"))
+            .default_open(true)
+            .show(ui, |ui| {
+                let mut active = self.visuals.palette.is_some();
+                if ui.checkbox(&mut active, lang.t("styles-custom")).changed() {
+                    self.visuals.palette = active.then_some(Palette {
+                        lettering: Default::default(),
+                        colors: [
+                            [103, 226, 255],
+                            [255, 159, 115],
+                            [255; 3],
+                            [245, 242, 187],
+                            [255, 55, 50],
+                        ],
                     });
                 }
-            }
-        });
+                if let Some(palette) = &mut self.visuals.palette {
+                    palette.lettering.ui(ui, lang);
+                    for ((_, label), color) in COLORS.iter().zip(&mut palette.colors) {
+                        ui.push_id(label, |ui| {
+                            ui.label(lang.t(label));
+                            inspector::edit_color(ui, lang, color);
+                        });
+                    }
+                }
+            });
     }
 }
 

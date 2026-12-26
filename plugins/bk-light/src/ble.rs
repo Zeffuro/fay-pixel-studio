@@ -19,7 +19,9 @@ use tokio::{
 
 mod info;
 pub use info::{PanelInfo, RhythmReturn, Transfer, Writes};
+mod handoff;
 mod transfer;
+pub use handoff::{DEFAULT_LEAD_MS, Handoff};
 pub use transfer::StopwatchAction;
 use transfer::{Channel, Request, Session, prepare_slot};
 
@@ -253,9 +255,27 @@ impl Display {
         self
     }
 
+    pub fn with_live_return(mut self, delay: Option<u16>) -> Self {
+        if self.info().action_14_2() {
+            self.session.direct_after_live = delay.map(|ms| ms.min(10_000));
+        }
+        self
+    }
+
     pub fn with_rhythm_return(mut self, mode: RhythmReturn) -> Self {
         self.session.rhythm_return = mode.for_panel(self.info());
         self
+    }
+
+    pub fn with_handoff(self, manual_ms: Option<u16>) -> Self {
+        self.session.handoff.set_manual(manual_ms);
+        self
+    }
+
+    pub fn handoff(&self) -> Option<Handoff> {
+        self.session
+            .direct_after_live
+            .map(|_| self.session.handoff.clone())
     }
 
     pub fn writes(&self) -> Writes {
@@ -400,6 +420,20 @@ impl Output for Display {
 }
 
 impl pixel_outputs::ClipOutput for Display {
+    fn send_after_slots(&mut self, frame: &WireFrame) -> Result<(), String> {
+        self.rt
+            .block_on(self.session.send_after_slots(frame))
+            .map_err(|e| format!("{e:#}"))
+    }
+
+    fn slot_exit_lead_ms(&self) -> u64 {
+        if self.session.direct_after_live.is_some() {
+            u64::from(self.session.handoff.timing().0)
+        } else {
+            0
+        }
+    }
+
     fn slot_clock(&self) -> pixel_outputs::SlotClock {
         self.session.slot_clock
     }

@@ -8,6 +8,7 @@ use crate::{
 pub(super) enum Category {
     #[default]
     General,
+    Text,
     Appearance,
     Preview,
     Displays,
@@ -17,8 +18,9 @@ pub(super) enum Category {
 }
 
 impl Category {
-    pub(super) const ALL: [Self; 7] = [
+    pub(super) const ALL: [Self; 8] = [
         Self::General,
+        Self::Text,
         Self::Appearance,
         Self::Preview,
         Self::Displays,
@@ -30,6 +32,7 @@ impl Category {
     pub(super) fn title(self) -> &'static str {
         match self {
             Self::General => "settings-general",
+            Self::Text => "sources-field-text",
             Self::Appearance => "settings-appearance",
             Self::Preview => "preview",
             Self::Displays => "outputs",
@@ -48,12 +51,13 @@ impl Category {
                 #[cfg(windows)]
                 SignIn,
                 Tray,
+                SceneCanvas,
                 Duration,
-                TextDefaults,
                 MediaDrop,
                 MediaStorage,
                 Layout,
             ],
+            Self::Text => &[TextDefaults],
             Self::Appearance => &[
                 Styles,
                 Preset,
@@ -101,6 +105,7 @@ pub(super) enum Setting {
     #[cfg(windows)]
     SignIn,
     Tray,
+    SceneCanvas,
     Preset,
     Color(Role),
     ResetColors,
@@ -168,6 +173,11 @@ impl Setting {
                 "settings-tray",
                 "settings-tray-hint",
                 "tray minimize minimaliseren sluiten",
+            ),
+            Self::SceneCanvas => (
+                "settings-scene-canvas",
+                "settings-scene-canvas-hint",
+                "scene canvas focus tab jump switch click selectie wisselen",
             ),
             Self::Preset => (
                 "settings-theme",

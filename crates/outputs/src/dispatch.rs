@@ -67,10 +67,12 @@ impl Output for VirtualOutput {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Status {
+    pub last_write: Option<(Instant, Duration)>,
     pub sent: u64,
     pub dropped: u64,
     pub duplicates: u64,
     pub failed: u64,
+    pub consecutive_failures: u64,
     pub last_error: Option<String>,
     pub busy: bool,
     pub pending: bool,
@@ -78,8 +80,15 @@ pub struct Status {
 }
 
 impl Status {
+    pub fn record_frame(&mut self, start: Instant, end: Instant) {
+        self.sent = self.sent.saturating_add(1);
+        self.consecutive_failures = 0;
+        self.last_write = Some((end, end.saturating_duration_since(start)));
+    }
+
     fn record_error(&mut self, error: String) {
         self.failed = self.failed.saturating_add(1);
+        self.consecutive_failures = self.consecutive_failures.saturating_add(1);
         self.last_error = Some(error);
     }
 }
@@ -155,12 +164,14 @@ impl Mailbox {
             let previous = last
                 .as_ref()
                 .and_then(|(from, smooth)| (*smooth && frame.1).then_some(from));
+            let begin = Instant::now();
             let result = output.send_live(previous, &frame.0);
+            let completed = Instant::now();
             let mut state = self.state.lock().unwrap();
             state.status.busy = false;
             match result {
                 Ok(()) => {
-                    state.status.sent = state.status.sent.saturating_add(1);
+                    state.status.record_frame(begin, completed);
                     refresh = output
                         .refresh_interval()
                         .and_then(|d| Instant::now().checked_add(d.max(Duration::from_millis(10))));

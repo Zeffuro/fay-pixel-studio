@@ -11,6 +11,19 @@ enum Event {
 
 use Event::*;
 
+#[test]
+fn slot_handoff_only_targets_known_live_frames() {
+    let plan = SlotPlan::mixed(
+        vec![None, Some(3), Some(5), None, Some(1), None, Some(2)],
+        vec![],
+    )
+    .with_live_frames(vec![5, 0, 2]);
+    for i in 0..7 {
+        assert_eq!(plan.exits_to_live(i, false), i == 4);
+        assert_eq!(plan.exits_to_live(i, true), i == 4 || i == 6);
+    }
+}
+
 struct Memory {
     events: mpsc::Sender<Event>,
     store_ack: Option<mpsc::Receiver<()>>,
@@ -407,6 +420,7 @@ fn invalid_last_clip_prevents_all_writes_and_failed_write_never_starts_slots() -
         player.play_slots(doc, output, SlotPlan::install(vec![1, 2, 3]))?;
         let s = wait(&player, |s| !s.playing);
         assert!(!s.slots_confirmed);
+        assert_eq!(s.output_failed, !invalid);
         if invalid {
             assert!(s.error.unwrap().contains("oversized"));
         } else {
@@ -539,6 +553,8 @@ fn explicit_native_controls_preempt_an_event_without_replaying_a_stale_tail() ->
     for control in 0..3 {
         assert!(player.interrupt_many(vec![banner(200, Some(8), 9000), banner(220, None, 1000)]));
         assert_eq!(next(&rx), Play(vec![8]));
+        let alert = wait(&player, |s| s.event.is_some() && !s.uploading);
+        assert_eq!(alert.recalled_slot, Some(8));
         match control {
             0 => {
                 player.next();

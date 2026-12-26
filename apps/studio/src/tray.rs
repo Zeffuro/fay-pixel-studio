@@ -18,6 +18,7 @@ mod platform;
 
 const TITLE: &str = "Fay Pixel Studio";
 const CHECK_INTERVAL: Duration = Duration::from_secs(5);
+const REFRESH_INTERVAL: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Action {
@@ -40,10 +41,17 @@ struct Events {
 #[derive(Default)]
 struct Pending {
     show: bool,
+    refresh: bool,
     command: Option<Action>,
 }
 
 impl Events {
+    #[cfg(any(windows, target_os = "macos", test))]
+    fn refresh(&self) {
+        self.pending.lock().unwrap().refresh = true;
+        self.ctx.request_repaint_of(ViewportId::ROOT);
+    }
+
     fn send(&self, action: Action) {
         let mut pending = self.pending.lock().unwrap();
         if action == Action::Show {
@@ -110,27 +118,59 @@ impl Tray {
         let clicked = action.is_some();
         if let Some(action) = action {
             editor.tray_action(action);
+            editor.refresh_playback();
             ctx.request_repaint();
         }
-        let now = Instant::now();
-        let changed = self.language != editor.lang.choice;
-        if let Some(icon) = &self.icon
-            && (clicked || changed || now >= self.refresh)
-        {
-            let menu = Menu::new(editor);
-            if clicked || changed || self.menu.as_ref() != Some(&menu) {
-                icon.sync(&editor.lang, &menu);
-                self.language = editor.lang.choice;
-                self.menu = Some(menu);
-            }
-            self.refresh = now + Duration::from_millis(250);
-        }
+        self.sync(ctx, editor, clicked);
         quit
     }
 
-    fn update(&mut self, ctx: &Context) -> Option<Action> {
-        let Pending { show, command } = std::mem::take(&mut *self.events.pending.lock().unwrap());
+    pub fn sync(&mut self, ctx: &Context, editor: &crate::Editor, force: bool) {
+        let Some(icon) = &self.icon else { return };
         let now = Instant::now();
+        let force = force || self.language != editor.lang.choice;
+        if !self.refresh_due(ctx, now, force) {
+            return;
+        }
+        let menu = Menu::new(editor);
+        if force || self.menu.as_ref() != Some(&menu) {
+            icon.sync(&editor.lang, &menu);
+            self.language = editor.lang.choice;
+            self.menu = Some(menu);
+        }
+        self.refresh = now + REFRESH_INTERVAL;
+        if force
+            || editor.snapshot.playing
+            || editor.busy()
+            || ctx.input(|i| !i.raw.events.is_empty() || !i.raw.dropped_files.is_empty())
+        {
+            ctx.request_repaint_after(REFRESH_INTERVAL);
+        }
+    }
+
+    fn refresh_due(&self, ctx: &Context, now: Instant, force: bool) -> bool {
+        if force || now >= self.refresh {
+            return true;
+        }
+        let remaining = self.refresh - now;
+        // egui wakes one predicted frame early. Accept that frame instead of spinning.
+        if remaining.as_secs_f32() <= ctx.input(|i| i.predicted_dt) {
+            return true;
+        }
+        ctx.request_repaint_after(remaining);
+        false
+    }
+
+    fn update(&mut self, ctx: &Context) -> Option<Action> {
+        let Pending {
+            show,
+            command,
+            refresh,
+        } = std::mem::take(&mut *self.events.pending.lock().unwrap());
+        let now = Instant::now();
+        if refresh {
+            self.refresh = now;
+        }
         if self.next_check.is_some_and(|deadline| now >= deadline)
             || ctx.input(|i| i.viewport().close_requested())
         {
@@ -182,6 +222,43 @@ mod tests {
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
         let tray = Tray::new(&cc, &crate::artwork::icon(), &lang);
         (ctx, tray)
+    }
+
+    #[test]
+    fn throttled_refresh_schedules_a_follow_up_even_when_hidden() {
+        let (ctx, mut tray) = headless();
+        for _ in 0..3 {
+            let _ = ctx.run_ui(Default::default(), |_| {});
+        }
+        let now = Instant::now();
+        tray.next_check = Some(now + CHECK_INTERVAL);
+        tray.refresh = now + REFRESH_INTERVAL;
+        let output = ctx.run_ui(Default::default(), |_| {
+            assert!(!tray.refresh_due(&ctx, now, false));
+        });
+        let delay = output.viewport_output[&ViewportId::ROOT].repaint_delay;
+        assert!(delay > Duration::ZERO && delay <= REFRESH_INTERVAL);
+        assert!(tray.refresh_due(&ctx, tray.refresh - Duration::from_millis(1), false));
+        assert!(tray.refresh_due(&ctx, tray.refresh, false));
+        assert!(tray.refresh_due(&ctx, now, true));
+    }
+
+    #[test]
+    fn opening_the_tray_bypasses_the_delay_without_showing_studio_or_losing_commands() {
+        let (ctx, mut tray) = headless();
+        tray.refresh = Instant::now() + CHECK_INTERVAL;
+        tray.events.send(Action::Stop);
+        tray.events.refresh();
+        let output = ctx.run_ui(Default::default(), |_| {
+            assert_eq!(tray.update(&ctx), Some(Action::Stop));
+            assert!(tray.refresh_due(&ctx, Instant::now(), false));
+        });
+        assert!(
+            output.viewport_output[&ViewportId::ROOT]
+                .commands
+                .is_empty()
+        );
+        assert_eq!(tray.update(&ctx), None);
     }
 
     #[test]

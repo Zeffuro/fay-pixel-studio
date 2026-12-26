@@ -113,10 +113,26 @@ impl Preview {
 impl Editor {
     pub fn stage(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.output, false, self.lang.t("stage"));
+            let studio = self.settings.defaults.studio_mode;
+            crate::theme::tab_value(
+                ui,
+                &mut self.output,
+                false,
+                self.lang.t(if studio { "preview" } else { "stage" }),
+            );
             ui.add_enabled_ui(self.snapshot.playing, |ui| {
-                ui.selectable_value(&mut self.output, true, self.lang.t("program"));
+                crate::theme::tab_value(
+                    ui,
+                    &mut self.output,
+                    true,
+                    self.lang
+                        .t(if studio { "studio-program" } else { "program" }),
+                );
             });
+            if studio {
+                ui.separator();
+                self.take_button(ui);
+            }
             ui.checkbox(&mut self.grid, self.lang.t("grid"));
             let spacing = &mut self.preview.leds.spacing;
             ui.checkbox(&mut spacing.enabled, self.lang.t("gaps"));
@@ -142,7 +158,8 @@ impl Editor {
         let mut waiting = false;
         let snap = if self.output && self.snapshot.playing {
             let mut snap = self.snapshot.clone();
-            if self.settings.defaults.show_pending
+            if !self.settings.defaults.studio_mode
+                && self.settings.defaults.show_pending
                 && let Some(pending) = snap.pending_frame.take()
             {
                 snap.frame = pending.pixels;
@@ -185,7 +202,7 @@ impl Editor {
             && snap.frame.iter().all(|pixel| *pixel == [0; 3]);
         let rect = self
             .preview
-            .draw(ui, &response, size, snap.frame, self.grid);
+            .draw(ui, &response, size, snap.frame.clone(), self.grid);
         if silent_eq && area.width() > 200. {
             ui.painter_at(area).text(
                 area.center(),
@@ -207,14 +224,21 @@ impl Editor {
                 draw_panels(&ui.painter_at(area), &wall, rect);
             }
             self.preview
-                .interact(ui, &response, rect, scene, &mut self.layer, size);
+                .interact(ui, &response, rect, scene, &mut self.layer, &snap);
             let mut action = None;
             response.context_menu(|ui| {
-                if let Some(layer) = scene.layers.get_mut(self.layer) {
+                if let Some(layer) = scene.layers.get(self.layer) {
                     if let Some(d) = self.registry.get(&layer.kind) {
-                        ui.strong(self.lang.t(d.title));
+                        ui.strong(crate::editing::layer_label(layer, &self.lang.t(d.title)));
                     }
-                    action = crate::editing::layer_menu(ui, &self.lang, layer, size);
+                    action = crate::editing::layer::menu(
+                        ui,
+                        &self.lang,
+                        layer,
+                        self.layer,
+                        scene.layers.len(),
+                        self.copied_transform.is_some(),
+                    );
                     ui.separator();
                 }
                 if ui.button(self.lang.t("add-layer")).clicked() {
@@ -225,7 +249,7 @@ impl Editor {
                 }
             });
             if let Some(op) = action {
-                self.apply_layer(id, self.layer, op);
+                self.layer_command(id, self.layer, op);
             }
         } else {
             self.preview.drag = None;
@@ -480,6 +504,10 @@ pub struct Timeline {
 }
 
 impl Timeline {
+    pub(crate) fn captured_program(&self) -> Option<&Project> {
+        self.captured.as_deref()
+    }
+
     pub fn playlist_name(&self, doc: &Project) -> Option<&str> {
         let captured = self.captured.as_ref()?;
         let playlist = doc.playlists.get(&self.name)?;
@@ -524,13 +552,9 @@ impl Timeline {
         };
         old.selected != doc.selected
             || old.panels != doc.panels
+            || old.playlist().transition != doc.playlist().transition
             || (old.playlists != doc.playlists && old.sequence().ok() != doc.sequence().ok())
-            || self.ids.iter().any(|id| {
-                !old.scenes
-                    .get(id)
-                    .zip(doc.scenes.get(id))
-                    .is_some_and(|(a, b)| a.same_content(b))
-            })
+            || self.ids.iter().any(|id| !old.same_scene(id, doc))
     }
 
     pub fn playing_id(&self, index: usize) -> Option<&str> {
@@ -546,7 +570,8 @@ impl Timeline {
     ) -> Option<u8> {
         let original = self.captured.as_ref()?;
         if original.panels != doc.panels
-            || !original.scenes.get(id)?.same_content(doc.scenes.get(id)?)
+            || doc.playlist().transition.active()
+            || !original.same_scene(id, doc)
         {
             return None;
         }
@@ -591,6 +616,10 @@ fn layer_names_preserve_stored_slots_but_source_edits_invalidate_them() {
     assert_eq!(list.stored_slot(&doc, &id, &[4], None), Some(4));
     doc.scenes.get_mut(&id).unwrap().layers[0].settings["text"] = "Bye".into();
     assert!(list.changed(&doc));
+    assert_eq!(
+        list.captured_program().unwrap().scenes[&id].layers[0].settings["text"],
+        "Hi"
+    );
     assert_eq!(list.stored_slot(&doc, &id, &[4], None), None);
 }
 

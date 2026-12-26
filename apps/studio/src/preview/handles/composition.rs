@@ -88,6 +88,67 @@ fn asymmetric_crop_clips_in_place_and_agrees_with_hit_testing() -> Result<()> {
 }
 
 #[test]
+fn animated_outline_hits_rendered_pixels_and_handles_preserve_the_key() -> Result<()> {
+    let size = (64, 16);
+    let mut layer = Layer {
+        origin: [2, 3],
+        size: Some((10, 4)),
+        tempo: 200,
+        ..Layer::new("solid", json!({"color":[200,0,0]}))
+    };
+    let ms = 250;
+    let key = pixel_core::Keyframe {
+        ms: 1000,
+        offset: [40, 6],
+        rotation: 180.,
+        ..Default::default()
+    };
+    layer.animation.keys.push(key);
+    let mut registry = Registry::default();
+    pixel_sources::register(&mut registry)?;
+    let scene = Scene {
+        name: "animated".into(),
+        layers: vec![layer.clone()],
+    };
+    let mut canvas = Canvas::default();
+    scene.prepare(&registry, size)?.render(ms, &mut canvas);
+    let start = LayerBox::at(&layer, size, ms);
+    let rect = Rect::from_min_size(Pos2::ZERO, vec2(64., 16.));
+    let bounds = Rect::from_points(&start.corners(rect, 1.));
+    assert_eq!(bounds, Rect::from_min_max(pos2(25., 3.), pos2(29., 13.)));
+    for (i, pixel) in canvas.rgb.iter().enumerate() {
+        let x = (i % 64) as f32 + 0.5;
+        let y = (i / 64) as f32 + 0.5;
+        let lit = *pixel != [0; 3];
+        assert_eq!(layer.contains_at(size, x, y, ms), lit);
+        assert_eq!(bounds.contains(pos2(x, y)), lit);
+    }
+    let drag = |handle, press| Drag {
+        press,
+        start,
+        handle,
+        scale: 1.,
+        index: 0,
+    };
+    let anchor = start.corners(rect, 1.)[0];
+    let mut resized = layer.clone();
+    drag(Handle::Resize([1, 0]), Pos2::ZERO).apply(&mut resized, pos2(0., 2.), true);
+    assert_eq!(resized.size, Some((12, 4)));
+    assert_eq!(
+        LayerBox::at(&resized, size, ms).corners(rect, 1.)[0],
+        anchor
+    );
+    let rotation = Rotation::new(start, rect, 10., Rect::EVERYTHING).unwrap();
+    let pivot = start.center() * 10.;
+    let pos = pivot + rotate(rotation.knob - pivot, 30.);
+    drag(Handle::Rotate(rotation), rotation.knob).apply(&mut layer, pos, false);
+    assert!((layer.angle - 30.).abs() < 0.001);
+    assert_eq!(layer.origin, [2, 3]);
+    assert_eq!(layer.animation.keys, [key]);
+    Ok(())
+}
+
+#[test]
 fn placed_png_respects_alpha_opacity_stacking_and_visibility() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("alpha.png");

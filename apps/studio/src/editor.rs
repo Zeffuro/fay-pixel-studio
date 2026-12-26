@@ -1,3 +1,4 @@
+mod composition;
 mod playlists;
 pub(crate) mod reorder;
 use crate::editing::Dialog;
@@ -83,7 +84,7 @@ impl Editor {
             return false;
         }
         self.running = running;
-        self.output = true;
+        self.output = !self.settings.defaults.studio_mode;
         true
     }
 
@@ -97,7 +98,20 @@ impl Editor {
             if let Some(edit) = &mut self.pixels {
                 edit.follow_transform(&self.doc, &doc);
             }
+            let removed = self
+                .doc
+                .scenes
+                .keys()
+                .any(|id| !doc.scenes.contains_key(id))
+                || self
+                    .doc
+                    .playlists
+                    .keys()
+                    .any(|id| !doc.playlists.contains_key(id));
             to.push(std::mem::replace(&mut self.doc, doc));
+            if removed {
+                self.prune_obs_links();
+            }
             self.held.detach_missing(&self.doc);
             self.restore_selection();
             self.changed = true;
@@ -250,6 +264,7 @@ impl Editor {
         self.imported_from = imported;
         self.profiles.managed = managed;
         self.preview.clear();
+        self.broadcast.reset_automation();
         self.doc = project;
         if self.imported_from.is_some() {
             crate::schedule::disarm(&mut self.doc);
@@ -342,6 +357,7 @@ impl Editor {
             }
             self.playlist_actions(ui);
         });
+        composition::transition(ui, &self.lang, &mut self.doc.playlist_mut().transition);
         ui.separator();
         egui::ScrollArea::vertical()
             .id_salt("playlist-rows")
@@ -414,7 +430,11 @@ impl Editor {
             self.rehearse(Some(i));
         }
         if let Some(i) = selection {
-            self.select(i)
+            if context.is_none() {
+                self.pick_scene(|editor| editor.select(i));
+            } else {
+                self.select(i);
+            }
         }
         let count = self.doc.playlist().items.len();
         if count == 0 {
@@ -477,7 +497,7 @@ impl Editor {
             ui.weak(self.lang.t("empty"));
             return;
         };
-        let Some(scene) = self.doc.scenes.get_mut(&id) else {
+        let Some(scene) = self.doc.scenes.get(&id) else {
             return;
         };
         let name = if scene.name.trim().is_empty() {
@@ -486,18 +506,26 @@ impl Editor {
             &scene.name
         };
         ui.add(egui::Label::new(RichText::new(name).strong()).truncate());
-        if ui
-            .button(format!("+ {}", self.lang.t("add-layer")))
-            .clicked()
-        {
-            self.edit_dialog(Dialog::Source(id));
+        if self.layer_buttons(ui, &id) {
             return;
         }
+        let components: Vec<_> = self.doc.scenes[&id]
+            .layers
+            .iter()
+            .map(|l| {
+                let child = l.component_id()?;
+                let name = &self.doc.scenes.get(child)?.name;
+                Some(format!(
+                    "{} · {}",
+                    self.lang.t("scene-component"),
+                    if name.is_empty() { child } else { name }
+                ))
+            })
+            .collect();
+        let scene = self.doc.scenes.get_mut(&id).unwrap();
         let mut context = None;
         let mut rename = None;
-        let size = pixel_outputs::Wall::new(self.doc.panels.clone())
-            .map(|w| w.size())
-            .unwrap_or((64, 16));
+        let count = scene.layers.len();
         ui.separator();
         ui.spacing_mut().item_spacing.y = 2.;
         let mut rows = Vec::with_capacity(scene.layers.len());
@@ -512,10 +540,11 @@ impl Editor {
                         "inspector-lock"
                     });
                     crate::artwork::lock_button(ui, &mut layer.locked, &label);
-                    let title = self
-                        .registry
-                        .get(&layer.kind)
-                        .map_or_else(|| layer.kind.clone(), |d| self.lang.t(d.title));
+                    let title = components[i].clone().unwrap_or_else(|| {
+                        self.registry
+                            .get(&layer.kind)
+                            .map_or_else(|| layer.kind.clone(), |d| self.lang.t(d.title))
+                    });
                     let name = crate::editing::layer_label(layer, &title);
                     let row = ui.add_sized(
                         [ui.available_width(), 24.],
@@ -524,12 +553,15 @@ impl Editor {
                     reorder::start(&row, &id, i, layer);
                     row.context_menu(|ui| {
                         ui.strong(crate::editing::layer_label(layer, &title));
-                        if !layer.locked && ui.button(self.lang.t("layer-rename")).clicked() {
-                            rename = Some(Dialog::Rename(id.clone(), i, layer.clone()));
-                            ui.close();
-                        }
-                        if let Some(op) = crate::editing::layer_menu(ui, &self.lang, layer, size) {
-                            context = Some(op);
+                        if let Some(op) = crate::editing::layer::menu(
+                            ui,
+                            &self.lang,
+                            layer,
+                            i,
+                            count,
+                            self.copied_transform.is_some(),
+                        ) {
+                            context = Some((i, op));
                         }
                     });
                     if row.double_clicked() && !layer.locked {
@@ -555,8 +587,10 @@ impl Editor {
         let i = self.layer;
         if let Some(dialog) = rename {
             self.edit_dialog(dialog);
+        } else if let Some((index, op)) = context {
+            self.layer_command(&id, index, op);
         } else if i < count
-            && let Some(op) = self.order_buttons(ui, count - 1 - i, count).or(context)
+            && let Some(op) = self.order_buttons(ui, count - 1 - i, count)
         {
             self.apply_layer(&id, i, op);
         }
@@ -601,6 +635,23 @@ impl Editor {
         }
         if self.library_scene.is_some() {
             self.scene_references(ui, &id);
+        }
+        if let Some(child) = self.doc.scenes[&id]
+            .layers
+            .get(self.layer)
+            .and_then(|layer| layer.component_id())
+            && let Some(scene) = self.doc.scenes.get(child)
+            && ui
+                .button(format!(
+                    "{} ↗ {}",
+                    self.lang.t("scene-component"),
+                    scene.name
+                ))
+                .clicked()
+        {
+            let id = child.to_owned();
+            self.pick_scene(|editor| editor.select_library(id));
+            return;
         }
         let panel_layer = self.panel_layer(&id) == Some(self.layer);
         self.scene_delivery(ui, &id);

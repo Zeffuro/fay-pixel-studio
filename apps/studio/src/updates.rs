@@ -9,7 +9,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
     mpsc,
 };
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 mod archive;
 mod github;
@@ -121,7 +121,7 @@ impl Updates {
             return;
         }
         self.notify = false;
-        options.last_check = now_seconds();
+        options.last_check = crate::unix_seconds();
         let previews = options.previews;
         self.release = None;
         let (tx, rx) = mpsc::channel();
@@ -197,13 +197,6 @@ impl Updates {
     }
 }
 
-fn now_seconds() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
-
 impl Editor {
     pub(crate) fn check_updates(&mut self, ctx: &egui::Context) {
         self.updates
@@ -223,7 +216,7 @@ impl Editor {
         if setup_pending || self.closing || !self.profiles.owns_lock() || !options.daily {
             return;
         }
-        if options.due(now_seconds()) && !self.updates.busy() {
+        if options.due(crate::unix_seconds()) && !self.updates.busy() {
             if *self
                 .updates
                 .portable

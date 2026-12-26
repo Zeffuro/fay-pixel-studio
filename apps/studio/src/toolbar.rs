@@ -22,6 +22,15 @@ pub(crate) fn progress(ui: &mut Ui, elapsed: u64, duration: u64) {
 }
 
 impl Editor {
+    pub(crate) fn open_project(&mut self) {
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter(self.lang.t("show-files"), &["pixelproject", "json", "fay"])
+            .pick_file()
+        {
+            self.pending = Some(Pending::Open(path));
+        }
+    }
+
     pub(super) fn header(&mut self, ui: &mut Ui) {
         egui::Panel::top("commands").show(ui, |ui| {
             self.bar(ui, true, Self::commands);
@@ -33,17 +42,16 @@ impl Editor {
         ui.label(RichText::new("Fay Pixel Studio").strong().size(17.));
         ui.separator();
         self.profile_menu(ui);
-        let shortcuts = !self.drawing_shortcuts() && ui.memory(|m| m.top_modal_layer().is_none());
+        self.palette_button(ui);
+        let shortcuts = self.palette.is_none()
+            && !self.drawing_shortcuts()
+            && ui.memory(|m| m.top_modal_layer().is_none());
         if shortcuts && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::S)) {
             self.save(false);
         }
         Icon::Project.menu(ui, self.lang.t("project-menu"), |ui| {
-            if ui.button(self.lang.t("open")).clicked()
-                && let Some(path) = rfd::FileDialog::new()
-                    .add_filter(self.lang.t("show-files"), &["pixelproject", "json", "fay"])
-                    .pick_file()
-            {
-                self.pending = Some(Pending::Open(path))
+            if ui.button(self.lang.t("open")).clicked() {
+                self.open_project();
             }
             if ui.button(self.lang.t("import-python")).clicked() {
                 let mut dialog = rfd::FileDialog::new().add_filter("JSON", &["json"]);
@@ -132,6 +140,19 @@ impl Editor {
         if self.dirty() {
             ui.colored_label(crate::theme::accent(ui), "*");
         }
+        let studio = self.settings.defaults.studio_mode;
+        if Icon::Studio
+            .toggle(ui, self.lang.t("studio-mode"), studio)
+            .on_hover_text(self.lang.t("studio-hint"))
+            .clicked()
+        {
+            self.settings.defaults.studio_mode = !studio;
+            self.settings.mark_dirty();
+            if self.settings.defaults.studio_mode {
+                self.output = false;
+                self.focus_canvas = true;
+            }
+        }
         self.output_mode(ui);
     }
 
@@ -145,7 +166,7 @@ impl Editor {
         ui.spacing_mut().item_spacing.x = 5.;
         ui.spacing_mut().button_padding.x = 6.;
         ui.add_space(4.);
-        if self.settings.defaults.monitor
+        if (self.settings.defaults.monitor || self.settings.defaults.studio_mode)
             && self.settings.defaults.monitor_top == top
             && self.snapshot.playing
         {
@@ -203,7 +224,7 @@ impl Editor {
         let s = &self.snapshot;
         if self.connecting() {
             ui.spinner();
-            ui.label(self.lang.t("connecting"));
+            ui.label(self.devices.recovery.label(&self.lang));
             if ui.button(self.lang.t("cancel")).clicked() {
                 self.scheduler.stop_waiting();
                 self.stream.cancel_pending_output();
@@ -225,6 +246,14 @@ impl Editor {
                 self.stop_playback();
             }
             ui.strong(self.lang.t("tray-blank"));
+            return;
+        }
+        if s.playing
+            && Icon::Blank
+                .compact(ui, self.lang.t("tray-blank"), !self.busy())
+                .clicked()
+        {
+            self.blank_display();
             return;
         }
         if !s.playing {
@@ -303,13 +332,6 @@ impl Editor {
             let s = &self.snapshot;
             ui.strong(s.event.as_ref().unwrap_or(&s.scene));
             progress(ui, s.elapsed_ms, s.duration_ms);
-        }
-        if self.snapshot.playing
-            && Icon::Blank
-                .compact(ui, self.lang.t("tray-blank"), !self.busy())
-                .clicked()
-        {
-            self.blank_display();
         }
         if let Some(score) = self.live_match.score_status(&self.snapshot) {
             ui.strong(score);

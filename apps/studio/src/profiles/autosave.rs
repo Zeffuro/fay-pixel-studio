@@ -95,13 +95,18 @@ mod tests {
     use super::*;
     use std::fs;
 
-    #[test]
-    fn drag_pause_undo_and_redo_only_write_the_final_dirty_document() -> Result<()> {
+    fn saved_profile() -> Result<(tempfile::TempDir, Profiles, Project)> {
         let dir = tempfile::tempdir()?;
         let mut p = Profiles::acquire(dir.path().into(), true)?.unwrap();
         p.managed = true;
-        let mut saved = Project::default();
+        let saved = Project::default();
         p.save(&saved)?;
+        Ok((dir, p, saved))
+    }
+
+    #[test]
+    fn drag_pause_undo_and_redo_only_write_the_final_dirty_document() -> Result<()> {
+        let (_dir, mut p, mut saved) = saved_profile()?;
         let mut doc = saved.clone();
         let now = Instant::now();
         doc.panels[0].brightness = 12;
@@ -142,11 +147,7 @@ mod tests {
 
     #[test]
     fn failed_atomic_save_preserves_previous_file_and_retries_after_backoff() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let mut p = Profiles::acquire(dir.path().into(), true)?.unwrap();
-        p.managed = true;
-        let mut saved = Project::default();
-        p.save(&saved)?;
+        let (_dir, mut p, mut saved) = saved_profile()?;
         let mut doc = saved.clone();
         doc.panels[0].brightness = 12;
         let path = p.path(0)?;

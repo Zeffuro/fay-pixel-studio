@@ -9,9 +9,14 @@ fn delete_scene(
     cue: usize,
 ) -> anyhow::Result<usize> {
     anyhow::ensure!(doc.scenes.get(id) == Some(expected), "Scene changed");
+    anyhow::ensure!(
+        doc.component_users(id).next().is_none(),
+        "Scene is still in use"
+    );
     if removable(doc, id, held) {
         doc.schedule.forget_scene(id);
         doc.scenes.remove(id);
+        doc.scene_library.forget(id);
         doc.scene_order.retain(|key| key != id);
         return Ok(cue);
     }
@@ -27,6 +32,7 @@ fn delete_scene(
         list.items.retain(|item| direct_scene(item) != Some(id));
     }
     next.scenes.remove(id);
+    next.scene_library.forget(id);
     next.schedule.forget_scene(id);
     next.scene_order.retain(|key| key != id);
     // Shorter nested loops can exceed the cue limit in a parent playlist.
@@ -63,6 +69,18 @@ impl Editor {
         ui.heading(self.lang.t("scene-delete-title"));
         ui.strong(&expected.name);
         ui.weak(id);
+        let users = self.doc.component_users(id).collect::<Vec<_>>();
+        if !users.is_empty() {
+            ui.label(self.lang.t("scene-component-in-use"));
+            egui::ScrollArea::vertical()
+                .max_height(140.)
+                .show(ui, |ui| {
+                    for name in users {
+                        ui.strong(name);
+                    }
+                });
+            return ui.button(self.lang.t("close")).clicked();
+        }
         if self.doc.schedule.references(id) {
             ui.label(self.lang.t("schedule-delete"));
         }
@@ -91,6 +109,7 @@ impl Editor {
         match delete_scene(&mut self.doc, id, expected, self.held.scene_id(), self.cue) {
             Ok(cue) => {
                 self.held.detach_missing(&self.doc);
+                self.prune_obs_links();
                 self.cue = cue;
                 if selected {
                     self.restore_selection();
@@ -121,7 +140,7 @@ mod tests {
                 duration_ms,
             }],
             looped: true,
-            limit_ms: 0,
+            ..Default::default()
         }
     }
 
@@ -149,6 +168,20 @@ mod tests {
     }
 
     #[test]
+    fn deleting_a_linked_scene_never_dangles_a_hidden_layer() {
+        let mut doc = Project::default();
+        let child = doc.add_scene(scene(), 1000);
+        let parent = doc.insert_scene(scene());
+        doc.add_component(&parent, &child).unwrap();
+        doc.scenes.get_mut(&parent).unwrap().layers[0].visible = false;
+        let original = doc.clone();
+        assert!(delete_scene(&mut doc, &child, &scene(), None, 0).is_err());
+        assert_eq!(doc, original);
+        doc.scenes.get_mut(&parent).unwrap().layers.clear();
+        assert!(delete_scene(&mut doc, &child, &scene(), None, 0).is_ok());
+    }
+
+    #[test]
     fn refuses_changed_scene_but_allows_confirmed_deletion_of_a_held_scene() {
         let mut doc = Project::default();
         let id = doc.add_scene(scene(), 1000);
@@ -171,10 +204,23 @@ mod tests {
         let unused = doc.insert_scene(scene());
         let linked = doc.add_scene(scene(), 1000);
         doc.scene_order = vec![linked.clone(), unused.clone(), keep.clone()];
+        doc.scene_library.folders.insert("Lights".into());
+        for id in [&linked, &unused] {
+            doc.scene_library.favorites.insert(id.clone());
+            doc.scene_library
+                .assignments
+                .insert(id.clone(), "Lights".into());
+        }
+        let before = doc.clone();
         delete_scene(&mut doc, &linked, &scene(), None, 0).unwrap();
+        assert!(!doc.scene_library.favorites.contains(&linked));
+        assert!(!doc.scene_library.assignments.contains_key(&linked));
         assert_eq!(doc.scene_order, [unused.clone(), keep.clone()]);
         delete_scene(&mut doc, &unused, &scene(), None, 0).unwrap();
         assert_eq!(doc.insert_scene(scene()), unused);
+        assert!(doc.scene_library.favorites.is_empty());
+        assert!(doc.scene_library.assignments.is_empty());
+        assert_eq!(before.scene_library.favorites.len(), 2);
         assert_eq!(doc.scene_order, [keep, unused]);
     }
 

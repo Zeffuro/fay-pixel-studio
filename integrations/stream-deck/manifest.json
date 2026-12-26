@@ -3,7 +3,7 @@
   "UUID": "com.zeffuro.fay-pixel-studio",
   "Name": "Fay Pixel Studio",
   "Author": "Zeffuro",
-  "Version": "0.5.0.0",
+  "Version": "0.5.1.0",
   "Description": "Switch LED scenes, play playlists and trigger alerts in Fay Pixel Studio on this computer.",
   "Icon": "images/plugin",
   "Category": "Fay Pixel Studio",

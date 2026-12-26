@@ -71,6 +71,7 @@ var-donation-amount = Montant du dernier don
 var-donation-currency = Devise du dernier don
 var-donation-message = Message du dernier don
 var-donation-service = Service du dernier don
+var-donation-total = Total de la session (devise choisie)
 var-donation-count = Dons de la session
 stream-sample = Données de test
 stream-sample-message = Message

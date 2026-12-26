@@ -1,0 +1,16 @@
+obs-leds = Podgląd LED
+obs-alpha = Przezroczyste
+obs-copy = Kopiuj URL
+obs-drag = Dodaj do OBS…
+obs-tip = Każdy link dodaje osobne źródło. Ukryj poprzednie przy zmianie stylu.
+obs-source = Udostępniaj obraz w OBS
+obs-how = Przeciągnij jeden link na podgląd w OBS.
+obs-pixels = Piksele
+obs-black = Czarne tło
+obs-copied = Skopiowano URL
+obs-remember = Zapamiętaj hasło
+obs-forget = Zapomnij hasło
+obs-saved = Użyj zapisanego hasła
+obs-map-error = Nie można odczytać lub zapisać powiązań scen w tym profilu.
+obs-session = Zapis wymaga profilu Studio i identyfikatorów scen OBS.
+obs-port = Port

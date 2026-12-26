@@ -4,6 +4,7 @@ use pixel_core::{Canvas, Registry, Scene};
 use pixel_outputs::{ClipOutput, Dispatcher, Output, Wall};
 mod clips;
 mod events;
+pub mod history;
 mod storage;
 pub use events::{
     EnqueueResult, IdleAlert, Interrupt, InterruptSender, LiveScene, Resume, SequenceEnd,
@@ -17,6 +18,17 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 pub use storage::SlotPlan;
+
+#[derive(Debug)]
+struct OutputFailure(String);
+
+impl std::fmt::Display for OutputFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for OutputFailure {}
 
 #[derive(Clone, Debug, Default)]
 pub struct PendingFrame {
@@ -46,10 +58,13 @@ pub struct Snapshot {
     pub blanked: bool,
     pub playing: bool,
     pub error: Option<String>,
+    pub output_failed: bool,
+    pub suspension_requested: bool,
     pub size: (u32, u32),
     pub frame: Arc<Vec<[u8; 3]>>,
     pub pending_frame: Option<PendingFrame>,
     pub sent: u64,
+    pub routes: Vec<pixel_outputs::Status>,
     pub uploading: bool,
     pub native: bool,
     pub native_text: bool,
@@ -67,6 +82,13 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    fn record_frame(&mut self, start: Instant) {
+        if self.routes.is_empty() {
+            self.routes.push(Default::default());
+        }
+        self.routes[0].record_frame(start, Instant::now());
+    }
+
     fn clear_event(&mut self) -> bool {
         self.live_scene = false;
         self.scheduled = false;
@@ -89,12 +111,8 @@ impl Snapshot {
     }
 }
 
-fn visible_kinds(scene: &Scene) -> impl Iterator<Item = &String> {
-    scene
-        .layers
-        .iter()
-        .filter(|l| l.visible && l.opacity > 0)
-        .map(|l| &l.kind)
+fn visible_kinds(scene: &Scene) -> impl Iterator<Item = &str> {
+    scene.visible_kinds()
 }
 
 enum Start {
@@ -144,6 +162,7 @@ impl State {
     fn status(&self) -> Snapshot {
         Snapshot {
             playlist_kinds: self.playlist_kinds.clone(),
+            suspension_requested: self.blank || self.paused,
             schedule_pending: self.schedule.len(),
             schedule_standalone: self.standalone
                 && self.live.is_none()
@@ -159,6 +178,7 @@ impl State {
 
 #[derive(Default)]
 struct Shared {
+    history: history::History,
     state: Mutex<State>,
     wake: Condvar,
 }
@@ -169,6 +189,9 @@ pub struct Playback {
 }
 
 impl Playback {
+    pub fn history(&self) -> history::History {
+        self.shared.history.clone()
+    }
     pub fn new(registry: Arc<Registry>) -> Self {
         let shared = Arc::new(Shared::default());
         let receiver = shared.clone();
@@ -259,8 +282,16 @@ impl Playback {
             Start::Playlist | Start::At(..) => {
                 let sequence = project.sequence()?;
                 ensure!(!sequence.items().is_empty(), "Empty playlist");
+                let mut seen = std::collections::HashSet::new();
                 for item in sequence.items() {
-                    playlist_kinds.extend(visible_kinds(&project.scenes[&item.scene_id]).cloned());
+                    if seen.insert(&item.scene_id) {
+                        playlist_kinds.extend(
+                            project
+                                .resolved_scene(&item.scene_id)?
+                                .visible_kinds()
+                                .map(str::to_owned),
+                        );
+                    }
                 }
                 transport.play(sequence);
                 if let Start::At(index, offset) = start {
@@ -436,12 +467,14 @@ impl Drop for Playback {
 
 fn collect_status(snapshot: &mut Snapshot, outputs: &[Dispatcher]) {
     snapshot.sent = 0;
+    snapshot.routes.clear();
     for output in outputs {
         let status = output.status();
         snapshot.sent = snapshot.sent.saturating_add(status.sent);
         if snapshot.error.is_none() {
-            snapshot.error = status.last_error;
+            snapshot.error.clone_from(&status.last_error);
         }
+        snapshot.routes.push(status);
     }
 }
 
@@ -467,6 +500,7 @@ impl Job {
             }
             self.render(registry, shared, &outputs)
         }));
+        let output_failed = matches!(&result, Ok(Err(e)) if e.is::<OutputFailure>());
         let mut error = match result {
             Err(_) => Some("Playback source panicked".into()),
             Ok(result) => result.err().map(|e| format!("{e:#}")),
@@ -475,6 +509,11 @@ impl Job {
         {
             let mut state = shared.state.lock().unwrap();
             if self.id == state.id {
+                state.snapshot.output_failed = output_failed
+                    && !state.stopped
+                    && !state.closing
+                    && !state.blank
+                    && !state.paused;
                 state.stopped |= !state.closing;
                 state.clear_events();
                 state.clear_schedule();
@@ -618,7 +657,12 @@ impl Job {
                 }
             }
             if changed {
-                current = Some(self.project.prepare(registry, position.scene_id)?);
+                current = Some(self.project.prepare_clip_at(
+                    registry,
+                    self.transport.current_sequence().unwrap(),
+                    position.index,
+                    position.elapsed_ms,
+                )?);
                 snapshot.scene = self.project.scenes[position.scene_id].name.clone();
                 snapshot.index = position.index;
             }

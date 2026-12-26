@@ -120,6 +120,15 @@ fn closing_the_player_does_not_depend_on_the_polling_thread() {
     assert!(!sender.interrupt_many_for(0, vec![intro(None)]));
 }
 
+fn playback_with_feed() -> anyhow::Result<(Playback, Feed)> {
+    let mut registry = Registry::default();
+    pixel_sources::register(&mut registry)?;
+    pixel_football::register(&mut registry)?;
+    let player = Playback::new(Arc::new(registry));
+    let feed = Feed::new(egui::Context::default(), &player, Scores::default())?;
+    Ok((player, feed))
+}
+
 fn preview_base(player: &Playback) -> anyhow::Result<()> {
     let mut doc = pixel_show::Project::default();
     doc.add_scene(
@@ -135,11 +144,7 @@ fn preview_base(player: &Playback) -> anyhow::Result<()> {
 
 #[test]
 fn deck_uses_real_scores_and_only_replays_an_observed_goal() -> anyhow::Result<()> {
-    let mut registry = Registry::default();
-    pixel_sources::register(&mut registry)?;
-    pixel_football::register(&mut registry)?;
-    let player = Playback::new(Arc::new(registry));
-    let feed = Feed::new(egui::Context::default(), &player, Scores::default())?;
+    let (player, feed) = playback_with_feed()?;
     preview_base(&player)?;
     let status = player.status();
     assert!(!feed.deck_alert(&status, false));
@@ -236,11 +241,7 @@ fn lineup_rejects_stale_data_and_the_whole_starting_eleven_fits_the_queue() -> a
 #[test]
 fn muting_drops_pending_alerts_but_preserves_the_manual_goal_and_feed_history() -> anyhow::Result<()>
 {
-    let mut registry = Registry::default();
-    pixel_sources::register(&mut registry)?;
-    pixel_football::register(&mut registry)?;
-    let player = Playback::new(Arc::new(registry));
-    let feed = Feed::new(egui::Context::default(), &player, Scores::default())?;
+    let (player, feed) = playback_with_feed()?;
     let game = fixture();
     let mut doc = pixel_show::Project::default();
     doc.add_scene(board(&game), 10_000);

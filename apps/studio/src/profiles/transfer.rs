@@ -80,8 +80,8 @@ impl Dialog {
     fn sharing(&mut self, ui: &mut Ui, lang: &I18n, doc: &Project) -> bool {
         let t = |k| lang.t(k);
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.backup, false, t("pack-share"));
-            ui.selectable_value(&mut self.backup, true, t("pack-backup"));
+            crate::theme::tab_value(ui, &mut self.backup, false, t("pack-share"));
+            crate::theme::tab_value(ui, &mut self.backup, true, t("pack-backup"));
         });
         if self.backup {
             ui.label(t("pack-private"));
@@ -433,6 +433,9 @@ fn merge(current: &Project, mut incoming: Project, scope: &Scope) -> Result<Proj
     let mut next = current.clone();
     next.scene_order = next.scene_ids().into_iter().map(str::to_owned).collect();
     let mut scenes = HashMap::new();
+    next.scene_library
+        .folders
+        .extend(incoming.scene_library.folders.iter().cloned());
     let mut used: HashSet<_> = next.scenes.values().map(|s| s.name.clone()).collect();
     for old in incoming
         .scene_ids()
@@ -443,10 +446,23 @@ fn merge(current: &Project, mut incoming: Project, scope: &Scope) -> Result<Proj
         let mut scene = incoming.scenes.remove(&old).context("Scene missing")?;
         scene.name = unique(scene.name, &mut used);
         let id = next.insert_scene(scene);
+        if incoming.scene_library.favorites.contains(&old) {
+            next.scene_library.favorites.insert(id.clone());
+        }
+        if let Some(folder) = incoming.scene_library.assignments.remove(&old) {
+            next.scene_library.assignments.insert(id.clone(), folder);
+        }
         if next.scene_order.is_empty() {
             next.scene_order.push(id.clone());
         }
         scenes.insert(old, id);
+    }
+    for id in scenes.values() {
+        for layer in &mut next.scenes.get_mut(id).unwrap().layers {
+            if let Some(old) = layer.component_id() {
+                layer.settings["id"] = scenes.get(old).context("Unknown component")?.clone().into();
+            }
+        }
     }
     let mut used: HashSet<_> = next.playlists.keys().cloned().collect();
     let lists: HashMap<_, _> = incoming

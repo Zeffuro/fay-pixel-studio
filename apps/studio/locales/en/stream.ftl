@@ -71,6 +71,7 @@ var-donation-amount = Last donation amount
 var-donation-currency = Last donation currency
 var-donation-message = Last donation message
 var-donation-service = Last donation service
+var-donation-total = Session total (selected currency)
 var-donation-count = Donations this session
 stream-sample = Test data
 stream-sample-message = Message

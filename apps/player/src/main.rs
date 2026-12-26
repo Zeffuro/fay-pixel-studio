@@ -13,24 +13,50 @@ use std::{
 
 enum CueData {
     File(Upload),
+    Rendered(usize),
     Text(NativeText),
     Banner(NativeText, pixel_core::PreparedScene),
     Program(PanelProgram),
 }
 
-fn prepare(show: &Project) -> Result<Vec<(String, CueData, u64)>> {
+fn sources() -> Result<pixel_core::Registry> {
     let mut registry = pixel_core::Registry::default();
     pixel_sources::register(&mut registry)?;
     #[cfg(feature = "football")]
     pixel_football::register(&mut registry)?;
+    Ok(registry)
+}
+
+fn loop_mode(show: &Project, mode: Option<&std::ffi::OsStr>) -> Result<bool> {
+    match mode {
+        Some(m) if m == "--loop" => Ok(true),
+        Some(m) if m == "--once" => Ok(false),
+        Some(_) => anyhow::bail!("Expected --once or --loop"),
+        None => Ok(show.playlist().looped),
+    }
+}
+
+fn prepare(
+    show: &Project,
+    registry: &pixel_core::Registry,
+    looped: bool,
+) -> Result<Vec<(String, CueData, u64)>> {
     let wall = show.wall()?;
-    let sequence = show.sequence()?;
+    let sequence = show.sequence()?.with_looped(looped);
     ensure!(!sequence.items().is_empty(), "Empty playlist");
     ensure!(sequence.items().len() <= 256, "At most 256 preloaded clips");
     let mut uploads = Vec::new();
-    for cue in sequence.items() {
-        let scene = show.prepare(&registry, &cue.scene_id)?;
+    let transitions = show.playlist().transition.active() && sequence.items().len() > 1;
+    let mut previous_live = transitions
+        && sequence.looped()
+        && show
+            .prepare(registry, &sequence.items().last().unwrap().scene_id)?
+            .requires_live_input();
+    for (index, cue) in sequence.items().iter().enumerate() {
+        let scene = show.prepare_clip(registry, &sequence, index)?;
         let name = &show.scenes[&cue.scene_id].name;
+        let refresh_intro = transitions && previous_live;
+        previous_live = scene.requires_live_input();
         if wall.size() == (64, 16)
             && let Some(text) = wall.timed_text(&scene, Some(cue.duration_ms))
         {
@@ -52,24 +78,45 @@ fn prepare(show: &Project) -> Result<Vec<(String, CueData, u64)>> {
             uploads.push((name.clone(), CueData::Program(program), cue.duration_ms));
             continue;
         }
+        let [panel] = wall.panels() else {
+            anyhow::bail!("Rendered clips require one display")
+        };
+        ensure!(
+            matches!((panel.width, panel.height), (64, 16) | (32, 32)),
+            "Unsupported BK-Light size"
+        );
+        if refresh_intro || previous_live || cue.duration_ms > 10_000 {
+            println!("{name}: rendered frames, {} ms", cue.duration_ms);
+            uploads.push((name.clone(), CueData::Rendered(index), cue.duration_ms));
+            continue;
+        }
         let frames = sample_temporary(&scene, &wall, 0, cue.duration_ms)?;
         let upload = if frames.len() > 1 && scene.holds_last_frame() {
-            encode_once(&frames)?
+            encode_once(&frames)
         } else {
-            encode(&frames)?
+            encode(&frames)
         };
-        println!(
-            "{name}: {} frames, {} ms, {} bytes",
-            frames.len(),
-            cue.duration_ms,
-            upload.data.len()
-        );
-        uploads.push((name.clone(), CueData::File(upload), cue.duration_ms));
+        let data = match upload {
+            Ok(upload) => {
+                println!(
+                    "{name}: {} frames, {} ms, {} bytes",
+                    frames.len(),
+                    cue.duration_ms,
+                    upload.data.len()
+                );
+                CueData::File(upload)
+            }
+            Err(error) => {
+                println!("{name}: rendered frames, {} ms ({error})", cue.duration_ms);
+                CueData::Rendered(index)
+            }
+        };
+        uploads.push((name.clone(), data, cue.duration_ms));
     }
     Ok(uploads)
 }
 
-fn stream_banner(
+fn stream_scene(
     panel: &mut impl Output,
     wall: &Wall,
     scene: &pixel_core::PreparedScene,
@@ -125,12 +172,13 @@ fn main() -> Result<()> {
     }
     let mode = args.next();
     let show = Project::load(&pixel_show::manifest(Path::new(&path)))?;
-    let clips = prepare(&show)?;
-    let Some(mode) = mode else { return Ok(()) };
-    ensure!(
-        args.next().is_none() && (mode == "--once" || mode == "--loop"),
-        "Expected --once or --loop"
-    );
+    let looped = loop_mode(&show, mode.as_deref())?;
+    ensure!(args.next().is_none(), "Expected --once or --loop");
+    let registry = sources()?;
+    let clips = prepare(&show, &registry, looped)?;
+    if mode.is_none() {
+        return Ok(());
+    }
     let address =
         env::var("FAY_PANEL").context("Set FAY_PANEL to the selected Bluetooth identifier")?;
     let mut panel = Display::connect(&address, env::var_os("FAY_COMPATIBLE").is_none())?;
@@ -144,20 +192,27 @@ fn main() -> Result<()> {
     );
     ensure!(
         clips.iter().all(|(_, c, _)| match c {
-            CueData::File(_) | CueData::Banner(..) => true,
+            CueData::File(_) | CueData::Banner(..) | CueData::Rendered(_) => true,
             CueData::Text(text) => panel.supports_text_run(text),
             CueData::Program(program) => panel.supports_program(program),
         }),
         "This display does not support one of the selected panel features"
     );
+    let sequence = show.sequence()?.with_looped(looped);
     loop {
         for (name, upload, ms) in &clips {
             let start = Instant::now();
             match upload {
                 CueData::File(file) => panel.upload(file.kind, &file.data)?,
+                CueData::Rendered(index) => {
+                    let mut scene = show.prepare_clip(&registry, &sequence, *index)?;
+                    scene.begin_cue();
+                    stream_scene(&mut panel, &wall, &scene, *ms)?;
+                    continue;
+                }
                 CueData::Banner(text, scene) if !panel.supports_text_run(text) => {
                     println!("Rendering {name} for this display");
-                    stream_banner(&mut panel, &wall, scene, *ms)?;
+                    stream_scene(&mut panel, &wall, scene, *ms)?;
                     continue;
                 }
                 CueData::Text(text) | CueData::Banner(text, _) => {
@@ -175,7 +230,7 @@ fn main() -> Result<()> {
             println!("{status} {name} in {} ms", start.elapsed().as_millis());
             std::thread::sleep(Duration::from_millis(*ms));
         }
-        if mode == "--once" {
+        if !looped {
             if matches!(clips.last(), Some((_, CueData::Banner(..), _))) {
                 let frame = wall
                     .split(&vec![[0; 3]; (target.width * target.height) as usize])
@@ -216,13 +271,142 @@ mod tests {
         let ms = pixel_football::cards::ticker_ms(settings, 50);
         settings["duration_ms"] = ms.into();
         doc.add_scene(banner, ms);
-        let clips = prepare(&doc)?;
+        let clips = prepare(&doc, &sources()?, doc.playlist().looped)?;
         let CueData::Banner(_, scene) = &clips[0].1 else {
             panic!("expected a banner")
         };
         let mut sink = Sink::default();
-        stream_banner(&mut sink, &doc.wall()?, scene, ms)?;
+        stream_scene(&mut sink, &doc.wall()?, scene, ms)?;
         assert!(sink.lit && sink.black);
+        Ok(())
+    }
+
+    #[test]
+    fn preloaded_fade_bakes_the_previous_scene_and_live_layers_refresh() -> Result<()> {
+        let mut show = Project::default();
+        for color in [[200, 0, 0], [0, 0, 100]] {
+            let mut layer = pixel_core::Layer::new("solid", Default::default());
+            layer.settings["color"] = color.to_vec().into();
+            show.add_scene(
+                pixel_core::Scene {
+                    name: format!("{color:?}"),
+                    layers: vec![layer],
+                },
+                1000,
+            );
+        }
+        show.playlist_mut().transition.style = pixel_core::TransitionStyle::Fade;
+        let clips = prepare(&show, &sources()?, show.playlist().looped)?;
+        let CueData::File(upload) = &clips[1].1 else {
+            panic!("expected rendered animation")
+        };
+        let mut reader = gif::DecodeOptions::new();
+        reader.set_color_output(gif::ColorOutput::RGBA);
+        let mut gif = reader.read_info(upload.data.as_slice())?;
+        let mut colors = vec![];
+        while let Some(frame) = gif.read_next_frame()? {
+            colors.push(frame.buffer[..3].to_vec());
+        }
+        assert_eq!(colors[0], [100, 0, 0]);
+        assert_eq!(colors[5], [50, 0, 25]);
+        assert_eq!(colors.last().unwrap(), &[0, 0, 50]);
+        show.scenes.get_mut("scene-1").unwrap().layers[0].kind = "clock".into();
+        let clips = prepare(&show, &sources()?, show.playlist().looped)?;
+        assert!(matches!(clips[1].1, CueData::Rendered(1)));
+        Ok(())
+    }
+
+    #[test]
+    fn long_panel_text_with_a_transition_uses_rendered_frames() -> Result<()> {
+        let mut show = Project::default();
+        let kind = pixel_sources::PANEL_TEXT;
+        let settings = sources()?.get(kind).unwrap().defaults.clone();
+        for duration in [12_000, 10_001, 10_000] {
+            show.add_scene(
+                pixel_core::Scene {
+                    name: "Text".into(),
+                    layers: vec![pixel_core::Layer::new(kind, settings.clone())],
+                },
+                duration,
+            );
+        }
+        show.playlist_mut().transition.style = pixel_core::TransitionStyle::Wipe;
+        let clips = prepare(&show, &sources()?, show.playlist().looped)?;
+        assert!(matches!(clips[0].1, CueData::Text(_)));
+        assert!(matches!(clips[1].1, CueData::Rendered(1)));
+        assert_eq!(clips[1].2, 10_001);
+        assert!(matches!(clips[2].1, CueData::File(_)));
+        Ok(())
+    }
+
+    #[test]
+    fn loop_flag_controls_the_transition_into_the_first_cue() -> Result<()> {
+        let mut show = Project::default();
+        let registry = sources()?;
+        let kind = pixel_sources::PANEL_TEXT;
+        for text in ["A", "B"] {
+            let mut settings = registry.get(kind).unwrap().defaults.clone();
+            settings["text"] = text.into();
+            show.add_scene(
+                pixel_core::Scene {
+                    name: text.into(),
+                    layers: vec![pixel_core::Layer::new(kind, settings)],
+                },
+                15_000,
+            );
+        }
+        show.playlist_mut().transition.style = pixel_core::TransitionStyle::Fade;
+        for saved in [true, false] {
+            show.playlist_mut().looped = saved;
+            assert_eq!(loop_mode(&show, None)?, saved);
+            for flag in ["--once", "--loop"] {
+                let looped = loop_mode(&show, Some(flag.as_ref()))?;
+                let clips = prepare(&show, &registry, looped)?;
+                assert_eq!(matches!(clips[0].1, CueData::Rendered(0)), flag == "--loop");
+                assert_eq!(matches!(clips[0].1, CueData::Text(_)), flag == "--once");
+                assert!(matches!(clips[1].1, CueData::Rendered(1)));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn palette_and_size_overflow_stream_but_unsupported_panels_are_rejected() -> Result<()> {
+        struct Pattern(bool);
+        impl pixel_core::Source for Pattern {
+            fn holds_last_frame(&self) -> bool {
+                self.0
+            }
+            fn paint(&self, ms: u64, pixels: &mut [[u8; 4]]) {
+                let mut n = ms as u32 + 1;
+                for (i, p) in pixels.iter_mut().enumerate() {
+                    n = n.wrapping_mul(1664525).wrapping_add(1013904223);
+                    *p = if self.0 {
+                        [(n >> 24) as u8, 0, 0, 255]
+                    } else {
+                        [i as u8, (i >> 8) as u8, ms as u8, 255]
+                    };
+                }
+            }
+        }
+        let mut show = Project::default();
+        show.panels[0].brightness = 100;
+        let mut registry = sources()?;
+        for (index, kind) in ["palette", "noise"].into_iter().enumerate() {
+            registry.bind_private(kind, move |_, _| Ok(Box::new(Pattern(index == 1))))?;
+            show.add_scene(
+                pixel_core::Scene {
+                    name: kind.into(),
+                    layers: vec![pixel_core::Layer::new(kind, Default::default())],
+                },
+                if index == 1 { 5000 } else { 200 },
+            );
+        }
+        let clips = prepare(&show, &registry, false)?;
+        assert!(matches!(clips[0].1, CueData::Rendered(0)));
+        assert!(matches!(clips[1].1, CueData::Rendered(1)));
+        show.panels[0].width = 10;
+        assert!(prepare(&show, &registry, false).is_err());
         Ok(())
     }
 
@@ -231,7 +415,7 @@ mod tests {
         let path =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../projects/north-pole/north-pole.json");
         let show = Project::load(&path).unwrap();
-        let clips = prepare(&show).unwrap();
+        let clips = prepare(&show, &sources().unwrap(), show.playlist().looped).unwrap();
         assert_eq!(clips.len(), 6);
         let mut registry = pixel_core::Registry::default();
         pixel_sources::register(&mut registry).unwrap();

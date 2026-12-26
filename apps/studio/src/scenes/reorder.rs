@@ -43,6 +43,27 @@ pub(super) fn finish(ui: &Ui, ids: &[&str], rows: &[Rect]) -> Option<Vec<String>
     Some(order)
 }
 
+pub(super) fn replace_visible(all: &[&str], visible: &[&str], order: Vec<String>) -> Vec<String> {
+    let mut changes = visible.iter().zip(order).peekable();
+    all.iter()
+        .map(|&id| {
+            changes
+                .next_if(|(old, _)| **old == id)
+                .map_or_else(|| id.to_owned(), |(_, new)| new)
+        })
+        .collect()
+}
+
+#[test]
+fn drag_with_a_filter_preserves_hidden_scene_positions() {
+    let all = ["hidden", "a", "between", "b", "c", "last"];
+    let moved = ["c", "a", "b"].map(String::from).to_vec();
+    assert_eq!(
+        replace_visible(&all, &["a", "b", "c"], moved),
+        ["hidden", "c", "between", "a", "b", "last"]
+    );
+}
+
 #[test]
 fn library_order_keeps_playback_and_stored_slot_labels_current() {
     let mut doc = pixel_show::Project::default();

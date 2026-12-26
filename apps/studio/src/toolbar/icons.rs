@@ -6,6 +6,7 @@ use eframe::egui::{
 #[derive(Clone, Copy)]
 pub(crate) enum Icon {
     Profile,
+    Search,
     Project,
     Undo,
     Redo,
@@ -14,6 +15,7 @@ pub(crate) enum Icon {
     Reset,
     Plugins,
     Display,
+    Studio,
     Blank,
     Settings,
     Play,
@@ -59,6 +61,11 @@ impl Icon {
         })
         .on_hover_text(&label)
         .on_disabled_hover_text(label)
+    }
+
+    pub fn toggle(self, ui: &mut Ui, label: String, on: bool) -> Response {
+        let button = Button::new((icon_space(), label)).selected(on).frame(true);
+        self.draw_button(ui, button, None)
     }
 
     pub fn button(self, ui: &mut Ui, label: String) -> Response {
@@ -122,6 +129,15 @@ impl Icon {
             ));
         };
         match self {
+            Self::Studio => {
+                outline(-7., -5., 14., 10.);
+                path(&[(0., -5.), (0., 5.)]);
+                solid(2., -3., 3., 6.);
+            }
+            Self::Search => {
+                p.circle_stroke(at(-1.5, -1.5), 4.8, stroke);
+                path(&[(2., 2.), (6.5, 6.5)]);
+            }
             Self::Profile => {
                 p.circle_stroke(at(0., -3.5), 3., stroke);
                 path(&[

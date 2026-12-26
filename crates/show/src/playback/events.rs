@@ -1,3 +1,4 @@
+use super::history::{Decision, Ticket};
 use super::{Playback, Shared, Snapshot, Start, State};
 use crate::Project;
 use anyhow::Result;
@@ -49,6 +50,7 @@ enum Cards {
 }
 
 pub(super) struct Pending {
+    ticket: Option<Ticket>,
     source: Arc<AtomicU64>,
     event: Interrupt,
     remaining: VecDeque<Interrupt>,
@@ -62,6 +64,12 @@ pub(super) struct Pending {
 }
 
 impl Pending {
+    fn record(&self, decision: Decision) {
+        if let Some(ticket) = &self.ticket {
+            ticket.set(decision);
+        }
+    }
+
     fn ready(&self) -> bool {
         self.cards != Cards::AwaitingFrame
             && (self.priority == u8::MAX || !self.held.load(Ordering::Relaxed))
@@ -118,8 +126,13 @@ impl State {
 
     fn expire_events(&mut self) {
         let now = Instant::now();
-        self.events
-            .retain(|p| now.duration_since(p.queued) < p.lifetime);
+        self.events.retain(|p| {
+            let expired = now.duration_since(p.queued) >= p.lifetime;
+            if expired {
+                p.record(Decision::Expired);
+            }
+            !expired
+        });
     }
 
     fn release_report(&mut self) {
@@ -149,6 +162,7 @@ impl State {
                     self.events.len()
                 },
                 Pending {
+                    ticket: None,
                     event,
                     remaining: std::mem::take(&mut next.remaining),
                     end: std::mem::replace(&mut next.end, SequenceEnd::Direct),
@@ -248,7 +262,12 @@ impl Drop for LiveScene {
 }
 
 #[derive(Clone)]
-pub struct InterruptSender(std::sync::Weak<Shared>, Arc<AtomicU64>, Arc<AtomicBool>);
+pub struct InterruptSender {
+    shared: Weak<Shared>,
+    generation: Arc<AtomicU64>,
+    held: Arc<AtomicBool>,
+    ticket: Option<Ticket>,
+}
 
 pub struct IdleAlert {
     owner: Weak<Shared>,
@@ -408,7 +427,7 @@ impl Playback {
     }
 
     pub fn interrupts(&self) -> InterruptSender {
-        InterruptSender(Arc::downgrade(&self.shared), Arc::default(), Arc::default())
+        InterruptSender::new(&self.shared)
     }
 
     pub fn cancel_interrupts(&self) {
@@ -430,6 +449,26 @@ impl Playback {
 }
 
 impl InterruptSender {
+    fn new(shared: &Arc<Shared>) -> Self {
+        Self {
+            shared: Arc::downgrade(shared),
+            generation: Arc::default(),
+            held: Arc::default(),
+            ticket: None,
+        }
+    }
+
+    pub fn tracked(&self, ticket: Ticket) -> Self {
+        Self {
+            ticket: Some(ticket),
+            ..self.clone()
+        }
+    }
+
+    pub fn history(&self) -> Option<super::history::History> {
+        self.shared.upgrade().map(|shared| shared.history.clone())
+    }
+
     pub fn idle_alert(
         &self,
         playback_id: u64,
@@ -437,34 +476,34 @@ impl InterruptSender {
         lifetime: Duration,
     ) -> Option<IdleAlert> {
         let events = self.batch(events, 0, lifetime, false)?;
-        let shared = self.0.upgrade()?;
+        let shared = self.shared.upgrade()?;
         let state = shared.state.lock().unwrap();
         if state.id != playback_id || state.snapshot.playing || state.closing {
             return None;
         }
         Some(IdleAlert {
-            owner: self.0.clone(),
+            owner: self.shared.clone(),
             generation: state.event_generation,
-            source_generation: self.1.load(Ordering::Relaxed),
+            source_generation: self.generation.load(Ordering::Relaxed),
             events,
         })
     }
 
     pub fn hold_pending(&self, hold: bool) {
-        if self.2.load(Ordering::Relaxed) == hold {
+        if self.held.load(Ordering::Relaxed) == hold {
             return;
         }
-        if let Some(shared) = self.0.upgrade() {
+        if let Some(shared) = self.shared.upgrade() {
             let _guard = shared.state.lock().unwrap();
-            self.2.store(hold, Ordering::Relaxed);
+            self.held.store(hold, Ordering::Relaxed);
             shared.wake.notify_one();
         }
     }
 
     pub fn clear_pending(&self) {
-        if let Some(shared) = self.0.upgrade() {
+        if let Some(shared) = self.shared.upgrade() {
             shared.state.lock().unwrap().events.retain_mut(|p| {
-                if !Arc::ptr_eq(&p.source, &self.1) {
+                if !Arc::ptr_eq(&p.source, &self.generation) {
                     return true;
                 }
                 p.remaining.clear();
@@ -475,21 +514,23 @@ impl InterruptSender {
     }
 
     pub fn cancel_own(&self) {
-        let Some(shared) = self.0.upgrade() else {
+        let Some(shared) = self.shared.upgrade() else {
             return;
         };
         let mut state = shared.state.lock().unwrap();
-        state.events.retain(|p| !Arc::ptr_eq(&p.source, &self.1));
-        self.1.fetch_add(1, Ordering::Relaxed);
+        state
+            .events
+            .retain(|p| !Arc::ptr_eq(&p.source, &self.generation));
+        self.generation.fetch_add(1, Ordering::Relaxed);
         shared.wake.notify_one();
     }
 
     pub fn status(&self) -> Option<Snapshot> {
-        Some(self.0.upgrade()?.state.lock().unwrap().status())
+        Some(self.shared.upgrade()?.state.lock().unwrap().status())
     }
 
     pub fn cancel_interrupts(&self) {
-        let Some(shared) = self.0.upgrade() else {
+        let Some(shared) = self.shared.upgrade() else {
             return;
         };
         let mut state = shared.state.lock().unwrap();
@@ -589,7 +630,7 @@ impl InterruptSender {
     }
 
     fn queue(&self, playback_id: u64, batch: VecDeque<Pending>, priority: u8) -> EnqueueResult {
-        let Some(shared) = self.0.upgrade() else {
+        let Some(shared) = self.shared.upgrade() else {
             return EnqueueResult::Rejected;
         };
         let mut state = shared.state.lock().unwrap();
@@ -613,7 +654,9 @@ impl InterruptSender {
                 while state.events[start].continuation {
                     start -= 1;
                 }
-                state.events.drain(start..end);
+                for item in state.events.drain(start..end) {
+                    item.record(Decision::Displaced);
+                }
                 pos -= end - start;
             }
         }
@@ -627,7 +670,12 @@ impl InterruptSender {
             {
                 return EnqueueResult::Busy;
             }
-            state.events.truncate(end);
+            for item in state.events.drain(end..) {
+                item.record(Decision::Displaced);
+            }
+        }
+        if let Some(ticket) = &self.ticket {
+            ticket.set(Decision::Queued);
         }
         for (i, pending) in batch.into_iter().enumerate() {
             state.events.insert(pos + i, pending);
@@ -663,6 +711,7 @@ impl InterruptSender {
                 .into_iter()
                 .enumerate()
                 .map(|(i, event)| Pending {
+                    ticket: if i == 0 { self.ticket.clone() } else { None },
                     event,
                     remaining: std::mem::take(&mut remaining),
                     end: SequenceEnd::Direct,
@@ -671,8 +720,8 @@ impl InterruptSender {
                     lifetime,
                     priority,
                     continuation: i > 0,
-                    held: self.2.clone(),
-                    source: self.1.clone(),
+                    held: self.held.clone(),
+                    source: self.generation.clone(),
                 })
                 .collect(),
         )

@@ -1,6 +1,6 @@
 use super::*;
 use crate::i18n::Language;
-use egui::{Context, Event, FullOutput, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape};
+use egui::{Context, FullOutput, Pos2, RawInput, Rect, Shape};
 use pixel_core::{Canvas, Registry};
 
 fn custom() -> Styles {
@@ -163,16 +163,8 @@ fn design_modal_only_changes_settings_after_confirmation() {
     let mut click = |label: &str| {
         draw(vec![]);
         let pos = locate(&draw(vec![]).0, label);
-        for pressed in [true, false] {
-            draw(vec![
-                Event::PointerMoved(pos),
-                Event::PointerButton {
-                    pos,
-                    button: PointerButton::Primary,
-                    pressed,
-                    modifiers: Modifiers::default(),
-                },
-            ]);
+        for events in crate::test_ui::primary_click(pos) {
+            draw(events);
         }
         draw(vec![])
     };

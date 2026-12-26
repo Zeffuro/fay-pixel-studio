@@ -97,7 +97,7 @@ impl Spacing {
         }
     }
 
-    fn emit(self, rgb: [u8; 3]) -> (Color32, Color32, Color32, Color32) {
+    pub(crate) fn emit(self, rgb: [u8; 3]) -> (Color32, Color32, Color32, Color32) {
         let (core, halo, highlight) = self.lens_colors(rgb);
         let amount = f32::from(self.bloom.min(100)) / 100.;
         if self.vivid && amount > 0. && halo != Color32::TRANSPARENT {

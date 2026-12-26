@@ -1,0 +1,12 @@
+obs-automation = シーンの自動切り替え
+obs-setup = OBS で WebSocket サーバーと認証を有効にしてください。
+obs-password = OBS パスワード
+obs-disconnect = 切断
+obs-program = プログラム
+obs-follow = OBS のシーンと同期
+obs-follow-hint = OBS のシーンにシーンまたはプレイリストを割り当て、接続後に同期を有効にします。
+obs-auth-error = パスワードを確認し、OBS で認証を有効にしてください。
+obs-protocol-error = OBS の WebSocket ポートとバージョン（v5）を確認してください。
+obs-await-frame = ブラウザーソースからのリクエスト待ち
+obs-last-frame = ブラウザーの最終フレーム要求は { $seconds } 秒前
+obs-direct-output = { studio-mode }でも配信中のシーン変更で出力が切り替わります。

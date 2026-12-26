@@ -10,11 +10,13 @@ const languages = ["de", "fr", "es", "ja", "ko", "zh_CN", "zh_TW"];
 
 test("packaged translations cover each action, inspector message and accessible label", async () => {
   const keys = new Set(["Scene", "Playlist", "Playlist cue", "Test alert", "Platform", "Unavailable", "On", "Off"]);
-  for (const [page, script] of [["native", "native"], ["index", "inspector"]]) {
+  for (const page of ["native", "index"]) {
     const html = await read("ui/" + page + ".html");
-    assert.match(html, /src="i18n.js"[\s\S]*src="(native|inspector).js"/);
+    assert.match(html, /src="i18n.js"[\s\S]*src="common.js"[\s\S]*src="(native|inspector).js"/);
     for (const [, value] of html.matchAll(/data-i18n>([^<]+)</g)) keys.add(value.replaceAll("&gt;", ">"));
     for (const [, value] of html.matchAll(/(?:aria-label|placeholder)="([^"]+)"/g)) keys.add(value);
+  }
+  for (const script of ["common", "native", "inspector"]) {
     const js = await read("ui/" + script + ".js");
     for (const [, value] of js.matchAll(/\bt\("([^"]+)"/g)) keys.add(value);
   }
@@ -46,18 +48,26 @@ async function inspector(script, language, slug) {
     },
     querySelectorAll: selector => selector === "[data-i18n]" ? [refresh] : []
   };
+  const sent = [];
   let socket;
   const context = createContext({
     document, window: {},
-    WebSocket: class { constructor() { socket = this; } },
+    WebSocket: class {
+      constructor() { socket = this; }
+      send(data) { sent.push(JSON.parse(data)); }
+    },
     Option: class { constructor(text, value) { Object.assign(this, { text, value }); } }
   });
   runInContext(await read("ui/i18n.js"), context);
+  runInContext(await read("ui/common.js"), context);
   runInContext(await read("ui/" + script + ".js"), context);
   context.window.connectElgatoStreamDeckSocket(0, "key", "register",
     JSON.stringify({ application: { language } }), JSON.stringify({ action: "plugin." + slug }));
-  const send = payload => socket.onmessage({ data: JSON.stringify({ event: "sendToPropertyInspector", payload }) });
-  return { send, fields, refresh, lang: document.documentElement.lang };
+  socket.onopen();
+  const send = payload => socket.onmessage({
+    data: JSON.stringify({ event: "sendToPropertyInspector", payload })
+  });
+  return { send, sent, fields, refresh, lang: document.documentElement.lang };
 }
 
 test("inspector uses host language, preserves user labels and falls back to English", async () => {
@@ -111,4 +121,29 @@ test("localized toggle keeps its CSS state and saved buttons keep their target n
   assert.equal(saved.fields.status.textContent, "Asignación: Mostrar escena / 7 / Scene");
   saved.send({ buttons: [], status: "invalid" });
   assert.equal(saved.fields.status.textContent, "Pega una URL de botón válida de Studio.");
+});
+
+test("both pickers filter missing choices and preserve their selection messages", async () => {
+  for (const [script, slug, field] of [["native", "scene", "item"], ["inspector", "button", "ref"]]) {
+    const { send, sent, fields } = await inspector(script, "en", slug);
+    const envelope = { event: "sendToPlugin", action: "plugin." + slug, context: "key" };
+    assert.deepEqual(sent, [
+      { event: "register", uuid: "key" },
+      { ...envelope, payload: { type: "list" } }
+    ]);
+    const options = [["a", "One"], ["b", "Two"]];
+    if (script === "native") send({ type: "targets", options, item: "a" });
+    else send({ buttons: options.map(([id, label]) => ({ id, label })), ref: "a" });
+    assert.equal(fields.choice.options[0].disabled, script === "native");
+    fields.filter.value = "missing";
+    fields.filter.oninput();
+    assert.equal(fields.choice.value, "");
+    assert.ok(fields.prev.disabled && fields.next.disabled && fields.choice.disabled);
+    fields.filter.value = " TWO ";
+    fields.filter.oninput();
+    assert.equal(fields.choice.options.length, 2);
+    fields.choice.value = fields.choice.options[1].value;
+    fields.choice.onchange();
+    assert.deepEqual(sent.at(-1), { ...envelope, payload: { type: "select", [field]: "b" } });
+  }
 });

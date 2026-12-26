@@ -1,0 +1,16 @@
+obs-leds = LED プレビュー
+obs-alpha = 透明背景
+obs-copy = URL をコピー
+obs-drag = OBS に追加…
+obs-tip = リンクごとに別のソースが追加されます。表示を変えるときは元のソースを非表示にしてください。
+obs-source = 出力を OBS と共有
+obs-how = リンクを一つ選び、OBS のプレビューにドラッグします。
+obs-pixels = ピクセル
+obs-black = 黒背景
+obs-copied = URL をコピーしました
+obs-remember = パスワードを保存
+obs-forget = パスワードを削除
+obs-saved = 保存したパスワードを使う
+obs-map-error = このプロファイルのシーン設定を読み込みまたは保存できません。
+obs-session = 保存には Studio のプロファイルと OBS のシーン ID が必要です。
+obs-port = ポート

@@ -122,7 +122,7 @@ mod tests {
     }
 
     fn check_live_button(button: &str, kind: &str) {
-        use egui::{Context, Event, PointerButton, Pos2, RawInput, Rect, Shape};
+        use egui::{Context, Event, Pos2, RawInput, Rect, Shape};
         let ctx = Context::default();
         let lang = I18n::new(crate::i18n::Language::Dutch);
         let key = "Opstellingen en uitslagen van de eerste en tweede helft";
@@ -163,19 +163,8 @@ mod tests {
             .expect("add button");
         for enabled in [false, true] {
             frame(vec![Event::PointerMoved(pos)], enabled);
-            for pressed in [true, false] {
-                frame(
-                    vec![
-                        Event::PointerMoved(pos),
-                        Event::PointerButton {
-                            pos,
-                            button: PointerButton::Primary,
-                            pressed,
-                            modifiers: Default::default(),
-                        },
-                    ],
-                    enabled,
-                );
+            for events in crate::test_ui::primary_click(pos) {
+                frame(events, enabled);
             }
         }
         assert!(doc.playlist().items.is_empty());

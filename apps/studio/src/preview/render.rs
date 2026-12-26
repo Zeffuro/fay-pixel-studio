@@ -1,4 +1,4 @@
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Result, anyhow, bail};
 use pixel_core::{Canvas, PreparedScene, Registry, Scene, SceneUpdate};
 use pixel_show::{Project, playback::Snapshot};
 use std::{
@@ -17,11 +17,13 @@ struct Job {
     scene: Scene,
     size: (u32, u32),
     reply: Sender<Loaded>,
+    intro: Option<pixel_show::SceneIntro>,
 }
 
 pub(super) struct Renderer {
     worker: SyncSender<Job>,
     selection: Option<Selection>,
+    resolved: Option<Scene>,
     canvas: Canvas,
 }
 
@@ -40,21 +42,35 @@ impl Renderer {
     pub(super) fn new(reg: Arc<Registry>) -> Self {
         let (worker, requests) = mpsc::sync_channel::<Job>(1);
         thread::spawn(move || {
-            for Job { scene, size, reply } in requests {
-                let result = catch_unwind(AssertUnwindSafe(|| scene.prepare(&reg, size)))
-                    .unwrap_or_else(|_| Err(anyhow!("Preview source panicked")));
+            for Job {
+                scene,
+                size,
+                reply,
+                intro,
+            } in requests
+            {
+                let result = catch_unwind(AssertUnwindSafe(|| {
+                    let mut prepared = scene.prepare(&reg, size)?;
+                    if let Some(intro) = intro {
+                        intro.apply(&reg, &mut prepared)?;
+                    }
+                    Ok(prepared)
+                }))
+                .unwrap_or_else(|_| Err(anyhow!("Preview source panicked")));
                 let _ = reply.send((scene, result));
             }
         });
         Self {
             worker,
             selection: None,
+            resolved: None,
             canvas: Canvas::default(),
         }
     }
 
     pub(super) fn clear(&mut self) {
         self.selection = None;
+        self.resolved = None;
     }
 
     pub(super) fn frame(
@@ -73,7 +89,17 @@ impl Renderer {
         duration: u64,
         now: Instant,
     ) -> Result<Option<Snapshot>> {
-        let scene = doc.scenes.get(id).context("Scene missing")?;
+        self.render(doc, id, duration, now, None)
+    }
+
+    pub(super) fn render(
+        &mut self,
+        doc: &Project,
+        id: &str,
+        duration: u64,
+        now: Instant,
+        cue: Option<(&pixel_timeline::Sequence, usize)>,
+    ) -> Result<Option<Snapshot>> {
         let size = doc.wall()?.size();
         if self
             .selection
@@ -82,12 +108,29 @@ impl Renderer {
         {
             self.clear();
         }
+        if self
+            .resolved
+            .as_ref()
+            .is_some_and(|s| !doc.matches_snapshot(id, s))
+        {
+            self.resolved = None;
+        }
+        let scene = match &mut self.resolved {
+            Some(scene) => &*scene,
+            None => match doc.resolved_scene(id)? {
+                std::borrow::Cow::Borrowed(scene) => scene,
+                std::borrow::Cow::Owned(scene) => self.resolved.insert(scene),
+            },
+        };
         let selected = self.selection.get_or_insert_with(|| Selection {
             id: id.into(),
             size,
             ..Default::default()
         });
-        let update = selected.refresh(scene, &self.worker)?;
+        let update = selected.refresh(scene, &self.worker, || match cue {
+            Some((sequence, index)) => doc.transition_before(sequence, index),
+            None => Ok(None),
+        })?;
         let snapshot = &mut selected.snapshot;
         if update == SceneUpdate::NeedsPreparation {
             snapshot.playing = true;
@@ -123,7 +166,12 @@ impl Renderer {
 }
 
 impl Selection {
-    fn refresh(&mut self, scene: &Scene, worker: &SyncSender<Job>) -> Result<SceneUpdate> {
+    fn refresh(
+        &mut self,
+        scene: &Scene,
+        worker: &SyncSender<Job>,
+        intro: impl FnOnce() -> Result<Option<pixel_show::SceneIntro>>,
+    ) -> Result<SceneUpdate> {
         if let Some(prepared) = &mut self.prepared {
             let update = prepared.update_transforms(scene)?;
             if update != SceneUpdate::NeedsPreparation {
@@ -149,14 +197,8 @@ impl Selection {
                 Ok(mut prepared) => {
                     if prepared.update_transforms(scene)? != SceneUpdate::NeedsPreparation {
                         self.prepared = Some(prepared);
-                        self.snapshot.source_kinds = Arc::new(
-                            scene
-                                .layers
-                                .iter()
-                                .filter(|l| l.visible && l.opacity > 0)
-                                .map(|l| l.kind.clone())
-                                .collect(),
-                        );
+                        self.snapshot.source_kinds =
+                            Arc::new(scene.visible_kinds().map(str::to_owned).collect());
                         return Ok(SceneUpdate::Transformed);
                     }
                 }
@@ -172,6 +214,7 @@ impl Selection {
         match worker.try_send(Job {
             scene: scene.clone(),
             size: self.size,
+            intro: intro()?,
             reply,
         }) {
             Ok(()) => self.pending = Some(pending),
@@ -189,12 +232,6 @@ mod tests {
     use serde_json::json;
     use std::{path::Path, sync::Mutex, time::Duration};
 
-    fn registry() -> Registry {
-        let mut reg = Registry::default();
-        pixel_sources::register(&mut reg).unwrap();
-        reg
-    }
-
     fn wait(mut poll: impl FnMut() -> Result<Option<Snapshot>>) -> Result<Snapshot> {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
@@ -208,7 +245,7 @@ mod tests {
 
     #[test]
     fn dragging_over_an_animated_gif_keeps_its_clock_and_never_blanks() -> Result<()> {
-        let reg = Arc::new(registry());
+        let reg = Arc::new(crate::test_ui::registry());
         let mut renderer = Renderer::new(reg.clone());
         let mut doc = Project::default();
         let mut scene =
@@ -244,7 +281,7 @@ mod tests {
 
     #[test]
     fn rebuilds_coalesce_keep_black_and_ignore_superseded_errors() -> Result<()> {
-        let mut reg = registry();
+        let mut reg = crate::test_ui::registry();
         let (release, gate) = mpsc::channel();
         let gate = Mutex::new(gate);
         let ui = thread::current().id();
@@ -283,8 +320,30 @@ mod tests {
     }
 
     #[test]
+    fn linked_source_edits_invalidate_a_prepared_preview() -> Result<()> {
+        let mut renderer = Renderer::new(Arc::new(crate::test_ui::registry()));
+        let mut doc = Project::default();
+        let child = doc.insert_scene(Scene {
+            name: "Child".into(),
+            layers: vec![Layer::new("solid", json!({"color":[200,0,0]}))],
+        });
+        let parent = doc.insert_scene(Scene {
+            name: "Parent".into(),
+            layers: vec![],
+        });
+        doc.add_component(&parent, &child)?;
+        let before = wait(|| renderer.frame(&doc, &parent, 5000))?;
+        assert_eq!(before.frame[0], [200, 0, 0]);
+        doc.scenes.get_mut(&child).unwrap().layers[0].settings["color"] = json!([0, 0, 100]);
+        let after = wait(|| Ok(renderer.frame(&doc, &parent, 5000)?.filter(|s| !s.playing)))?;
+        assert_eq!(after.frame[0], [0, 0, 100]);
+        assert_eq!(*after.source_kinds, ["solid"]);
+        Ok(())
+    }
+
+    #[test]
     fn failed_sources_report_the_error_and_a_corrected_scene_recovers() -> Result<()> {
-        let mut renderer = Renderer::new(Arc::new(registry()));
+        let mut renderer = Renderer::new(Arc::new(crate::test_ui::registry()));
         let mut doc = Project::default();
         let id = doc.add_scene(
             Scene {

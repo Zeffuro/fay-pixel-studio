@@ -19,6 +19,7 @@ pub(super) fn run(order: &[u8], head: usize) -> impl Iterator<Item = usize> + '_
 pub struct SlotPlan {
     pub(super) order: Vec<u8>,
     mixed: bool,
+    live: Vec<usize>,
     install: bool,
     prepared: Option<Vec<(usize, SlotFrames)>>,
     events: Vec<(u8, Option<SlotFrames>)>,
@@ -29,6 +30,7 @@ impl SlotPlan {
         Self {
             order,
             mixed: false,
+            live: vec![],
             install: true,
             prepared: None,
             events: vec![],
@@ -39,6 +41,7 @@ impl SlotPlan {
         Self {
             order,
             mixed: false,
+            live: vec![],
             install: false,
             prepared: None,
             events: vec![],
@@ -49,6 +52,7 @@ impl SlotPlan {
         Self {
             order,
             mixed: false,
+            live: vec![],
             install: false,
             prepared: Some(updates),
             events: vec![],
@@ -66,6 +70,24 @@ impl SlotPlan {
 
     pub(super) fn stored(&self, index: usize) -> bool {
         self.order.get(index).is_some_and(|&n| n != 0)
+    }
+
+    pub fn with_live_frames(mut self, mut indices: Vec<usize>) -> Self {
+        indices.sort_unstable();
+        self.live = indices;
+        self
+    }
+
+    pub(super) fn exits_to_live(&self, index: usize, looped: bool) -> bool {
+        if self.live.is_empty() || !self.stored(index) {
+            return false;
+        }
+        let next = if looped && index + 1 == self.order.len() {
+            0
+        } else {
+            index + 1
+        };
+        self.order.get(next) == Some(&0) && self.live.binary_search(&next).is_ok()
     }
 
     pub fn with_events(mut self, slots: Vec<(u8, Option<SlotFrames>)>) -> Self {
@@ -102,6 +124,10 @@ impl SlotPlan {
 
     pub fn check(&self, project: &Project) -> Result<()> {
         let sequence = project.sequence()?;
+        ensure!(
+            !project.playlist().transition.active(),
+            "Scene transitions require rendered playback"
+        );
         let (w, h) = project.wall()?.size();
         ensure!(
             project.panels.len() == 1 && w * h <= 1024,
@@ -155,7 +181,10 @@ impl SlotPlan {
     pub(super) fn start(&self, output: &mut dyn ClipOutput, index: usize) -> Result<()> {
         let order: Vec<_> = run(&self.order, index).map(|i| self.order[i]).collect();
         ensure!(!order.is_empty(), "Cannot recall a live cue");
-        output.play_slots(&order).map_err(anyhow::Error::msg)
+        output
+            .play_slots(&order)
+            .map_err(crate::playback::OutputFailure)?;
+        Ok(())
     }
 }
 
@@ -230,7 +259,7 @@ impl Job {
             *touched = true;
             output
                 .store_clip(slot, &frames)
-                .map_err(anyhow::Error::msg)
+                .map_err(crate::playback::OutputFailure)
                 .with_context(|| format!("Slot {slot}: {name}"))?;
             snapshot.sent += 1;
         }

@@ -2,6 +2,7 @@ use crate::{Config, Provider, providers};
 use serde_json::{Value, json};
 
 mod migration;
+pub mod obs;
 pub use migration::{Migration, Saved};
 
 pub(crate) static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

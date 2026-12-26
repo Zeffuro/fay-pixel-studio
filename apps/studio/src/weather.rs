@@ -8,7 +8,7 @@ use std::{
         LazyLock,
         mpsc::{self, Receiver, TryRecvError},
     },
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -48,13 +48,6 @@ struct Reading {
     tenths: i32,
     code: u8,
     day: bool,
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 impl Reading {
@@ -155,7 +148,7 @@ fn forecast(
     );
     Ok(Reading {
         place,
-        at: now(),
+        at: crate::unix_seconds(),
         tenths: (current.temperature_2m * 10.).round() as i32,
         code: current.weather_code,
         day: current.is_day == 1,
@@ -188,14 +181,15 @@ impl Weather {
         {
             state.publish(Some(last));
             if state.available {
-                state.next +=
-                    Duration::from_secs(600u64.saturating_sub(now().saturating_sub(last.at)));
+                state.next += Duration::from_secs(
+                    600u64.saturating_sub(crate::unix_seconds().saturating_sub(last.at)),
+                );
             }
         }
         Ok(state)
     }
     fn publish(&mut self, reading: Option<&Reading>) {
-        let data = reading.and_then(|r| r.conditions(now()));
+        let data = reading.and_then(|r| r.conditions(crate::unix_seconds()));
         self.available = data.is_some();
         self.data.set(data);
     }
@@ -224,10 +218,11 @@ impl Weather {
     }
     fn poll(&mut self, options: &mut Options) -> bool {
         if self.available
-            && !options
-                .last
-                .as_ref()
-                .is_some_and(|r| now().checked_sub(r.at).is_some_and(|age| age < 7200))
+            && !options.last.as_ref().is_some_and(|r| {
+                crate::unix_seconds()
+                    .checked_sub(r.at)
+                    .is_some_and(|age| age < 7200)
+            })
         {
             self.publish(None);
         }
@@ -426,7 +421,7 @@ mod tests {
                     latitude: 0.,
                     longitude: 0.,
                 },
-                at: now(),
+                at: crate::unix_seconds(),
                 tenths: 128,
                 code: 3,
                 day: true,
@@ -454,7 +449,7 @@ mod tests {
     fn public_weather() -> Result<()> {
         let reading = forecast("Rotterdam", None, get)?;
         assert_eq!(reading.place.name, "Rotterdam");
-        assert!(reading.conditions(now()).is_some());
+        assert!(reading.conditions(crate::unix_seconds()).is_some());
         Ok(())
     }
 }

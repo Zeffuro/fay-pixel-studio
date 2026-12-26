@@ -1,0 +1,14 @@
+library-all = Alle Szenen
+library-loose = Ohne Ordner
+library-search = Szene oder Ordner suchen
+library-empty = Keine passenden Szenen
+library-reset = Filter löschen
+library-star = Zu Favoriten hinzufügen
+library-unstar = Aus Favoriten entfernen
+library-folders = Ordner
+library-move = In Ordner verschieben
+library-new = Neuer Ordner
+library-rename = Ordner umbenennen
+library-delete = Ordner löschen
+library-keep = Die Szenen in diesem Ordner bleiben erhalten.
+library-invalid = Wähle einen eindeutigen Namen mit 1–64 Zeichen.

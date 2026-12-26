@@ -80,13 +80,18 @@ fn correcting_an_opponents_goal_preserves_the_named_replay() {
     assert_eq!(card["label"], "0-1");
 }
 
+fn following_home_club(now: Instant) -> State {
+    let mut state = State::default();
+    state.options.follow(club("1", "ned.1"));
+    state.watch.configure(&state.options, DAY, now);
+    state
+}
+
 #[test]
 fn one_missing_live_game_preserves_pending_goals_without_refreshing_last_seen() {
     let now = Instant::now();
-    let mut state = State::default();
+    let mut state = following_home_club(now);
     let scores = Scores::default();
-    state.options.follow(club("1", "ned.1"));
-    state.watch.configure(&state.options, DAY, now);
     let mut g = game("42", "1", "2");
     let mut delay = Duration::from_secs(100);
     for (time, missing) in [
@@ -132,10 +137,8 @@ fn one_missing_live_game_preserves_pending_goals_without_refreshing_last_seen() 
 #[test]
 fn invalidated_scorer_and_replay_clear_only_after_confirmation() {
     let now = Instant::now();
-    let mut state = State::default();
+    let mut state = following_home_club(now);
     let scores = Scores::default();
-    state.options.follow(club("1", "ned.1"));
-    state.watch.configure(&state.options, DAY, now);
     let mut g = game("42", "1", "2");
     g.home_score = 1;
     result(&mut state.watch, "ned.1", Some(vec![g.clone()]), now);

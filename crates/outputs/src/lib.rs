@@ -23,6 +23,14 @@ pub enum SlotClock {
 /// Upload a timed sequence and return only after device acknowledgement.
 /// Delays are in centiseconds. A still frame replaces any running animation.
 pub trait ClipOutput: Output {
+    fn send_after_slots(&mut self, frame: &WireFrame) -> Result<(), String> {
+        self.send(frame)
+    }
+
+    fn slot_exit_lead_ms(&self) -> u64 {
+        0
+    }
+
     fn slot_clock(&self) -> SlotClock {
         SlotClock::Accepted
     }

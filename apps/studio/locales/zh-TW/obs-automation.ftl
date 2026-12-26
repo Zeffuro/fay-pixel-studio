@@ -1,0 +1,12 @@
+obs-automation = 場景自動切換
+obs-setup = 在 OBS 中啟用 WebSocket 服務和驗證。
+obs-password = OBS 密碼
+obs-disconnect = 中斷連線
+obs-program = 直播畫面
+obs-follow = 與 OBS 場景同步
+obs-follow-hint = 為 OBS 場景連結場景或播放清單。連線後啟用同步。
+obs-auth-error = 請檢查密碼並在 OBS 中啟用密碼驗證。
+obs-protocol-error = 請檢查連接埠和 OBS WebSocket 版本（v5）。
+obs-await-frame = 正在等待瀏覽器來源要求
+obs-last-frame = 上次瀏覽器畫面要求在 { $seconds } 秒前
+obs-direct-output = 即使在{ studio-mode }下，直播場景切換也會變更輸出。

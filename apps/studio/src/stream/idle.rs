@@ -7,6 +7,7 @@ pub(crate) struct IdleRequest {
 }
 
 impl Alerts {
+    #[cfg(test)]
     fn idle_request(
         &mut self,
         event: Event,
@@ -14,12 +15,28 @@ impl Alerts {
         player: &Playback,
         id: u64,
     ) -> Option<IdleRequest> {
+        let ticket = player
+            .history()
+            .track(super::provider(event.provider), super::key(event.kind));
+        self.tracked_request(event, alert, player, id, ticket)
+    }
+    fn tracked_request(
+        &mut self,
+        event: Event,
+        alert: Interrupt,
+        player: &Playback,
+        id: u64,
+        ticket: super::Ticket,
+    ) -> Option<IdleRequest> {
         let rule = &self.rules[&route(event.provider, event.kind)];
         let sender = self
             .senders
             .entry((event.provider, Some(event.kind)))
             .or_insert_with(|| player.interrupts());
-        let batch = sender.idle_alert(id, rule.sequence(alert), rule.remaining(&event))?;
+        let batch =
+            sender
+                .tracked(ticket)
+                .idle_alert(id, rule.sequence(alert), rule.remaining(&event))?;
         Some(IdleRequest { batch, event })
     }
 }
@@ -47,12 +64,15 @@ impl Editor {
                 })
     }
 
-    pub(super) fn idle_stream(&mut self, event: Event, alert: Interrupt) {
+    pub(super) fn idle_stream(&mut self, event: Event, alert: Interrupt, ticket: super::Ticket) {
         self.stream.pending.clear();
-        let Some(request) =
-            self.stream
-                .idle_request(event, alert, &self.player, self.snapshot.playback_id)
-        else {
+        let Some(request) = self.stream.tracked_request(
+            event,
+            alert,
+            &self.player,
+            self.snapshot.playback_id,
+            ticket,
+        ) else {
             return;
         };
         if self.idle_display() {
@@ -146,6 +166,30 @@ mod tests {
     }
 
     #[test]
+    fn history_follows_an_alert_from_policy_through_its_first_frame() {
+        use pixel_show::playback::history::Decision;
+        let (player, mut state) = setup();
+        state.history = player.history();
+        let decision = || player.history().entries()[0].decision;
+        let mut s = player.status();
+        s.playing = true;
+        state.receive(event(), &s);
+        assert_eq!(decision(), Decision::Skipped("history-policy"));
+        s.playing = false;
+        state.receive(event(), &s);
+        let q = state.pending.pop_front().unwrap();
+        let request = state
+            .tracked_request(q.event, clip("test", 1000), &player, 0, q.ticket)
+            .unwrap();
+        assert_eq!(decision(), Decision::Queued);
+        player
+            .play_idle_alert(Project::default(), request.batch, vec![], None)
+            .unwrap();
+        wait(&player, |s| s.event.is_some());
+        assert_eq!(decision(), Decision::Started);
+    }
+
+    #[test]
     fn full_player_retries_in_place_with_priority_and_atomic_intros() -> anyhow::Result<()> {
         let (player, mut state) = setup();
         let _scene = player.play_scene(Project::default(), clip("base", 0).scene, vec![])?;
@@ -175,6 +219,15 @@ mod tests {
         assert_eq!(state.pending.len(), 2);
         assert_eq!(state.pending[index].event.received_at, timestamp);
         assert!(state.next_index(&active, false).is_none());
+        let history = state.history.entries();
+        assert_eq!(
+            history[1].decision,
+            pixel_show::playback::history::Decision::Waiting("history-retry")
+        );
+        assert_eq!(
+            history[0].decision,
+            pixel_show::playback::history::Decision::Queued
+        );
         state.receive(sample(Provider::Tipeee, Kind::Sub), &active);
         state
             .rules

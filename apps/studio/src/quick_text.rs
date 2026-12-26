@@ -99,8 +99,8 @@ impl Editor {
         .collapsible(false)
         .show(ui.ctx(), |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut draft.kind, PANEL_TEXT, t("panel-lettering"));
-                ui.selectable_value(&mut draft.kind, "text", t("styled-text"));
+                crate::theme::tab_value(ui, &mut draft.kind, PANEL_TEXT, t("panel-lettering"));
+                crate::theme::tab_value(ui, &mut draft.kind, "text", t("styled-text"));
                 let label = if matches!(draft.kind, PANEL_TEXT | "text") {
                     t("test-panel")
                 } else {

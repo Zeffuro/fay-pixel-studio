@@ -51,12 +51,12 @@ impl Mode {
         let mut clips = Vec::new();
         let mut remaining = 256 * 1024usize;
         for clip in sequence.items() {
-            let scene = project.scenes.get(&clip.scene_id)?;
+            let scene = project.resolved_scene(&clip.scene_id).ok()?;
             if !(10..=10_000).contains(&clip.duration_ms) {
                 return None;
             }
-            remaining = remaining.checked_sub(ron::to_string(scene).ok()?.len())?;
-            clips.push((scene.clone(), clip.duration_ms));
+            remaining = remaining.checked_sub(ron::to_string(&scene).ok()?.len())?;
+            clips.push((scene.into_owned(), clip.duration_ms));
         }
         Some(Self::Playlist {
             name: name.into(),

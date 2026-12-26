@@ -67,7 +67,11 @@ impl Deck {
         item: &str,
         reply: Reply,
     ) {
-        let (Some((_, scene)), Ok(wall)) = (find_scene(doc, item), doc.wall()) else {
+        let (Some((id, _)), Ok(wall)) = (find_scene(doc, item), doc.wall()) else {
+            let _ = reply.try_send(None);
+            return;
+        };
+        let Ok(scene) = doc.resolved_scene(id) else {
             let _ = reply.try_send(None);
             return;
         };
@@ -76,7 +80,7 @@ impl Deck {
         }
         if let Some(worker) = &self.thumbnails {
             let _ = worker.0.try_send(Job {
-                scene: scene.clone(),
+                scene: scene.into_owned(),
                 size: wall.size(),
                 reply,
             });
@@ -99,7 +103,10 @@ fn fingerprint(scene: &Scene, size: Size) -> Option<[u8; 32]> {
     let mut hash = Sha256::new();
     hash.update(serde_json::to_vec(&(scene, size)).ok()?);
     for layer in &scene.layers {
-        if layer.visible && layer.opacity > 0 && layer.kind == "media" {
+        if let Some(child) = &layer.component {
+            hash.update(fingerprint(child, layer.size.unwrap_or(size))?);
+        }
+        if layer.is_visible() && layer.kind == "media" {
             let meta = std::fs::metadata(layer.settings["path"].as_str()?).ok()?;
             hash.update(meta.len().to_le_bytes());
             let stamp = meta

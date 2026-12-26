@@ -1,0 +1,14 @@
+library-all = すべてのシーン
+library-loose = フォルダーなし
+library-search = シーンまたはフォルダーを検索
+library-empty = 一致するシーンはありません
+library-reset = フィルターをクリア
+library-star = お気に入りに追加
+library-unstar = お気に入りから削除
+library-folders = フォルダー
+library-move = フォルダーに移動
+library-new = 新規フォルダー
+library-rename = フォルダー名を変更
+library-delete = フォルダーを削除
+library-keep = フォルダー内のシーンは残ります。
+library-invalid = 重複しない名前を1～64文字で入力してください。

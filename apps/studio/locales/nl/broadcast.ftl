@@ -1,0 +1,16 @@
+obs-leds = Ledvoorbeeld
+obs-alpha = Transparant
+obs-copy = URL kopiëren
+obs-drag = Toevoegen aan OBS…
+obs-tip = Elke link voegt een aparte bron toe. Verberg de oude bron als je van stijl wisselt.
+obs-source = Uitvoer delen met OBS
+obs-how = Sleep één link naar het voorbeeld in OBS.
+obs-pixels = Pixels
+obs-black = Zwarte achtergrond
+obs-copied = URL gekopieerd
+obs-remember = Wachtwoord onthouden
+obs-forget = Wachtwoord vergeten
+obs-saved = Opgeslagen wachtwoord gebruiken
+obs-map-error = Scènekoppelingen voor dit profiel laden of opslaan is mislukt.
+obs-session = Voor het opslaan zijn een Studio-profiel en OBS-scène-ID’s nodig.
+obs-port = Poort

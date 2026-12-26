@@ -1,0 +1,14 @@
+library-all = All scenes
+library-loose = No folder
+library-search = Find a scene or folder
+library-empty = No matching scenes
+library-reset = Clear filters
+library-star = Add to favorites
+library-unstar = Remove from favorites
+library-folders = Folders
+library-move = Move to folder
+library-new = New folder
+library-rename = Rename folder
+library-delete = Delete folder
+library-keep = Scenes in this folder will be kept.
+library-invalid = Choose a unique name of 1–64 characters.

@@ -1,9 +1,40 @@
-use super::{Editor, Preferences, Settings, Ui, egui, theme};
+use super::{Category, Editor, I18n, Preferences, Settings, Ui, egui, theme};
 use crate::placement;
 use egui::{Key, Modifiers, ViewportClass, ViewportCommand, ViewportId, vec2};
 use fluent_bundle::FluentArgs;
 
+pub(super) fn spacing(ui: &mut Ui) {
+    ui.spacing_mut().item_spacing = vec2(8., 8.);
+    ui.spacing_mut().button_padding = vec2(10., 5.);
+    ui.spacing_mut().interact_size.y = 25.;
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Destination(super::Category, super::Setting);
+
+impl Destination {
+    pub(crate) fn label(self, lang: &crate::I18n) -> String {
+        format!("{}  ›  {}", lang.t(self.0.title()), lang.t(self.1.text().0))
+    }
+}
+
 impl Settings {
+    pub(crate) fn destinations(
+        &mut self,
+        lang: &crate::I18n,
+    ) -> impl Iterator<Item = (Destination, &str)> {
+        self.search_index(lang)
+            .iter()
+            .map(|(category, setting, terms)| (Destination(*category, *setting), terms.as_str()))
+    }
+
+    pub(crate) fn show_destination(&mut self, destination: Destination) {
+        self.category = destination.0;
+        self.query.clear();
+        self.show();
+        self.scroll_to = Some(destination.1);
+    }
+
     pub fn show_updates(&mut self) {
         self.category = super::Category::Updates;
         self.query.clear();
@@ -11,6 +42,7 @@ impl Settings {
     }
 
     pub fn show(&mut self) {
+        self.scroll_to = None;
         #[cfg(windows)]
         {
             self.sign_in = crate::signin::Options::load();
@@ -23,6 +55,68 @@ impl Settings {
         self.open = false;
         self.focus_search = false;
         self.query.clear();
+    }
+
+    fn search(&mut self, ui: &mut Ui, lang: &I18n, focus: bool) -> bool {
+        let mut reset_scroll = focus;
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                let clear = ui
+                    .add_enabled(
+                        !self.query.is_empty(),
+                        egui::Button::new(lang.t("settings-clear")),
+                    )
+                    .clicked();
+                let search = ui.add(
+                    egui::TextEdit::singleline(&mut self.query)
+                        .hint_text(lang.t("settings-search"))
+                        .char_limit(128)
+                        .desired_width(f32::INFINITY),
+                );
+                if clear {
+                    self.query.clear();
+                }
+                if focus || clear {
+                    search.request_focus();
+                }
+                reset_scroll |= search.changed() || clear;
+            },
+        );
+        if !self.query.trim().is_empty() {
+            return reset_scroll;
+        }
+        if ui.available_height() < 280. && ui.available_width() < 740. {
+            egui::ComboBox::from_id_salt("settings-category")
+                .selected_text(lang.t(self.category.title()))
+                .width(ui.available_width())
+                .truncate()
+                .show_ui(ui, |ui| {
+                    for category in Category::ALL {
+                        reset_scroll |= ui
+                            .selectable_value(
+                                &mut self.category,
+                                category,
+                                lang.t(category.title()),
+                            )
+                            .changed();
+                    }
+                });
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                for category in Category::ALL {
+                    reset_scroll |= theme::tab_value(
+                        ui,
+                        &mut self.category,
+                        category,
+                        lang.t(category.title()),
+                    )
+                    .changed();
+                }
+            });
+        }
+        reset_scroll
     }
 
     fn escape(&mut self) {
@@ -98,9 +192,7 @@ impl Editor {
     }
 
     fn settings_contents(&mut self, ui: &mut Ui, prefs: &mut Preferences, mut focus: bool) {
-        ui.spacing_mut().item_spacing = vec2(8., 8.);
-        ui.spacing_mut().button_padding = vec2(10., 5.);
-        ui.spacing_mut().interact_size.y = 25.;
+        spacing(ui);
         if !egui::Popup::is_any_open(ui.ctx()) && ui.memory(|m| m.top_modal_layer().is_none()) {
             focus |= ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F));
             if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
@@ -113,6 +205,7 @@ impl Editor {
         }
         let reset_scroll = self.settings.search(ui, &self.lang, focus);
         let results = self.settings.results(&self.lang);
+        let destination = self.settings.scroll_to.take();
         let searching = !self.settings.query.trim().is_empty();
         if !searching && self.settings.category == super::Category::General {
             let blocked = self.setup_blocker();
@@ -163,7 +256,10 @@ impl Editor {
                     ui.colored_label(theme::accent(ui), self.lang.t(category.title()));
                 }
                 last = Some(category);
-                ui.push_id(setting, |ui| self.setting_row(ui, prefs, setting));
+                let row = ui.push_id(setting, |ui| self.setting_row(ui, prefs, setting));
+                if destination == Some(setting) {
+                    row.response.scroll_to_me(Some(egui::Align::Min));
+                }
             }
         });
     }
@@ -188,4 +284,27 @@ fn escape_clears_search_before_dismissal_and_reopen_preserves_category_and_pendi
     settings.query = "slot".into();
     settings.dismiss();
     assert!(settings.query.is_empty() && !settings.focus_search);
+}
+
+#[test]
+fn translated_search_and_categories_leave_room_for_results() {
+    let ctx = egui::Context::default();
+    let mut settings = Settings::default();
+    for choice in crate::i18n::Language::ALL {
+        let lang = crate::I18n::new(choice);
+        for height in [224., 500.] {
+            let _ = ctx.run_ui(Default::default(), |ui| {
+                ui.set_width(304.);
+                ui.set_max_height(height);
+                spacing(ui);
+                settings.search(ui, &lang, false);
+                assert!(
+                    ui.available_height() >= height * 0.55,
+                    "{choice:?} {height} remaining {}",
+                    ui.available_height()
+                );
+                assert!(ui.min_rect().width() <= 305.);
+            });
+        }
+    }
 }

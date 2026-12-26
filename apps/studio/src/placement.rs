@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 pub const INITIAL_SIZE: Vec2 = vec2(1280., 760.);
 pub const MIN_SIZE: Vec2 = vec2(875., 560.);
-pub const SETTINGS_SIZE: Vec2 = vec2(620., 500.);
+pub const SETTINGS_SIZE: Vec2 = vec2(800., 640.);
 pub const SETTINGS_MIN: Vec2 = vec2(320., 240.);
 
 #[derive(Default, Debug, PartialEq, Serialize, Deserialize)]
@@ -57,7 +57,7 @@ impl Placement {
         self.monitor = Some(monitor);
         self.maximized = maximized;
         if !maximized {
-            // Desktop origins are physical pixels. Offsets and size follow OS scaling, independent of UI zoom.
+            // Only offsets and size use OS scaling. Monitor origins are physical pixels.
             let origin = pos2(monitor[0] as f32, monitor[1] as f32);
             self.normal = Some(Bounds {
                 offset: ((position - origin) / scale).into(),
@@ -222,12 +222,12 @@ mod tests {
         let screen = Rect::from_min_size(pos2(-1920., -300.), vec2(1920., 1080.));
         let studio = Rect::from_center_size(pos2(-1100., 200.), vec2(1500., 980.));
         let bounds = center_settings(screen, studio, 1.5);
-        assert_eq!(bounds.min, pos2(-1565., -175.));
+        assert_eq!(bounds.min, pos2(-1700., -252.));
         assert_eq!(bounds.size(), SETTINGS_SIZE * 1.5);
         let spanning = studio.translate(vec2(980., 200.));
         assert_eq!(
             center_settings(screen, spanning, 1.5).min,
-            pos2(-948., -18.)
+            pos2(-1218., -228.)
         );
         let small = Rect::from_min_size(pos2(1920., 0.), vec2(1280., 800.));
         assert!(small.contains_rect(center_settings(small, small, 2.)));

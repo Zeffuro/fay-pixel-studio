@@ -1,0 +1,12 @@
+obs-automation = 场景自动切换
+obs-setup = 在 OBS 中启用 WebSocket 服务器和密码验证。
+obs-password = OBS 密码
+obs-disconnect = 断开连接
+obs-program = 直播画面
+obs-follow = 与 OBS 场景同步
+obs-follow-hint = 为 OBS 场景关联场景或播放列表。连接后启用同步。
+obs-auth-error = 请检查密码并在 OBS 中启用密码验证。
+obs-protocol-error = 请检查端口和 OBS WebSocket 版本（v5）。
+obs-await-frame = 正在等待浏览器源请求
+obs-last-frame = 上次浏览器画面请求在 { $seconds } 秒前
+obs-direct-output = 即使在{ studio-mode }下，直播场景切换也会改变输出。

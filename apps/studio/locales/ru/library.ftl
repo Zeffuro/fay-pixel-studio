@@ -1,0 +1,14 @@
+library-all = Все сцены
+library-loose = Без папки
+library-search = Найти сцену или папку
+library-empty = Нет подходящих сцен
+library-reset = Сбросить фильтры
+library-star = Добавить в избранное
+library-unstar = Убрать из избранного
+library-folders = Папки
+library-move = Переместить в папку
+library-new = Новая папка
+library-rename = Переименовать папку
+library-delete = Удалить папку
+library-keep = Сцены из этой папки будут сохранены.
+library-invalid = Выберите уникальное имя длиной от 1 до 64 символов.

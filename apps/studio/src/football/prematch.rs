@@ -88,17 +88,20 @@ impl Default for Clock {
 }
 
 pub(super) fn next(rows: &[Row], unix: i64) -> Option<&Fixture> {
+    upcoming(rows, unix).min_by_key(|f| f.kickoff_unix)
+}
+
+pub(super) fn upcoming(rows: &[Row], unix: i64) -> impl Iterator<Item = &Fixture> {
     rows.iter()
         .flat_map(|row| row.game.iter().chain(&row.next))
-        .filter(|f| f.kickoff_unix > unix && !f.live && !f.finished)
+        .filter(move |f| f.kickoff_unix > unix && !f.live && !f.finished)
         .filter(|f| matches!(f.status.as_str(), "STATUS_SCHEDULED" | "STATUS_DELAYED"))
-        .filter(|f| {
+        .filter(move |f| {
             !rows
                 .iter()
                 .filter_map(|row| row.game.as_ref())
                 .any(|g| g.id == f.id && (g.finished || g.live))
         })
-        .min_by_key(|f| f.kickoff_unix)
 }
 
 fn date_time(game: &Fixture) -> (String, String) {

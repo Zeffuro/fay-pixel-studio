@@ -1,0 +1,14 @@
+library-all = Todas as cenas
+library-loose = Sem pasta
+library-search = Buscar cena ou pasta
+library-empty = Nenhuma cena encontrada
+library-reset = Limpar filtros
+library-star = Adicionar aos favoritos
+library-unstar = Remover dos favoritos
+library-folders = Pastas
+library-move = Mover para pasta
+library-new = Nova pasta
+library-rename = Renomear pasta
+library-delete = Excluir pasta
+library-keep = As cenas desta pasta serão mantidas.
+library-invalid = Escolha um nome exclusivo de 1 a 64 caracteres.

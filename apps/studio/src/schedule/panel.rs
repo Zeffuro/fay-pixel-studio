@@ -105,6 +105,13 @@ fn describe(doc: &Project, lang: &I18n, cue: &Cue) -> String {
 }
 
 impl Editor {
+    pub(crate) fn open_match_schedule(&mut self) {
+        if self.scheduler.panel.draft.is_none() {
+            self.scheduler.panel.page = Page::Events;
+        }
+        self.focus = Some(Tab::Schedule);
+    }
+
     pub fn schedule_ui(&mut self, ui: &mut Ui) {
         let t = |k| self.lang.t(k);
         let now = Local::now().naive_local();
@@ -130,7 +137,7 @@ impl Editor {
                 (Page::Rotation, "schedule-base"),
                 (Page::Events, "schedule-events"),
             ] {
-                if ui.selectable_value(p, page, t(key)).clicked() {
+                if crate::theme::tab_value(ui, p, page, t(key)).clicked() {
                     self.scheduler.panel.draft = None;
                 }
             }
@@ -166,9 +173,10 @@ impl Editor {
                 ui.checkbox(&mut sources.streamlabs, "Streamlabs");
             });
             ui.weak(t("schedule-live-help"));
+            let mut open_live = false;
             ui.horizontal_wrapped(|ui| {
                 if ui.button(t("live-football")).clicked() {
-                    self.focus = Some(Tab::Football)
+                    open_live = true;
                 }
                 if ui.button(t("stream-title")).clicked() {
                     self.focus = Some(Tab::Stream)
@@ -178,6 +186,9 @@ impl Editor {
             ui.add_enabled_ui(sources.football, |ui| {
                 crate::football::live::match_schedule_ui(ui, &self.lang, &mut schedule.football);
             });
+            if open_live {
+                self.open_football(crate::football::Page::Live);
+            }
             return;
         }
         let timed = page == Page::Times;

@@ -1,0 +1,14 @@
+library-all = Wszystkie sceny
+library-loose = Bez folderu
+library-search = Znajdź scenę lub folder
+library-empty = Brak pasujących scen
+library-reset = Wyczyść filtry
+library-star = Dodaj do ulubionych
+library-unstar = Usuń z ulubionych
+library-folders = Foldery
+library-move = Przenieś do folderu
+library-new = Nowy folder
+library-rename = Zmień nazwę folderu
+library-delete = Usuń folder
+library-keep = Sceny z tego folderu zostaną zachowane.
+library-invalid = Wybierz unikalną nazwę o długości od 1 do 64 znaków.

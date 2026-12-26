@@ -484,7 +484,7 @@ impl Editor {
     pub fn social_controls(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
             for (i, p) in Platform::ALL.into_iter().enumerate() {
-                ui.selectable_value(&mut self.social.selected, i, p.name());
+                crate::theme::tab_value(ui, &mut self.social.selected, i, p.name());
             }
         });
         ui.separator();

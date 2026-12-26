@@ -7,20 +7,13 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc,
 };
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct Reading {
     profile: Profile,
     count: Count,
     updated: u64,
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 impl Reading {
@@ -30,7 +23,7 @@ impl Reading {
         } else {
             ""
         };
-        let minutes = now().saturating_sub(self.updated) / 60;
+        let minutes = crate::unix_seconds().saturating_sub(self.updated) / 60;
         format!(
             "{marker}{}   {minutes} {}",
             self.count.value,
@@ -222,7 +215,7 @@ impl Feed {
                             ..profile.clone()
                         },
                         count,
-                        updated: now(),
+                        updated: crate::unix_seconds(),
                     });
                 }
                 self.cache(entry, &profile);

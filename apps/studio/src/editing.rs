@@ -1,4 +1,4 @@
-use crate::{Editor, Tab, artwork::Action, i18n::I18n, video::Target};
+use crate::{Editor, Tab, artwork::Action, video::Target};
 use eframe::egui::{self, Ui};
 use pixel_core::Layer;
 use pixel_timeline::Playlist;
@@ -28,54 +28,14 @@ pub fn center_square(layer: &mut Layer, (w, h): (u32, u32)) {
 
 fn category(id: &str) -> &'static str {
     match id {
-        "text" | "media" | "solid" | "lamp" | "pixel-art" => "add-basic",
+        "text" | "media" | "solid" | "lamp" | "pixel-art" | "progress" => "add-basic",
         "matrix" | "rainbow" | "fire" | "pulse" | "heart" | "alarm" | "goal" => "add-effects",
         _ if id.starts_with("panel-") => "add-native",
         _ => "add-live",
     }
 }
 
-pub fn layer_menu(ui: &mut Ui, lang: &I18n, layer: &mut Layer, size: (u32, u32)) -> Option<Action> {
-    let mut op = None;
-    if ui
-        .button(lang.t(if layer.locked {
-            "inspector-unlock"
-        } else {
-            "inspector-lock"
-        }))
-        .clicked()
-    {
-        layer.locked = !layer.locked;
-        ui.close();
-    }
-    if ui
-        .add_enabled(!layer.locked, egui::Button::new(lang.t("inspector-center")))
-        .clicked()
-    {
-        let (w, h) = layer.size.unwrap_or(size);
-        layer.origin = [
-            (size.0 as i32 - w as i32) / 2,
-            (size.1 as i32 - h as i32) / 2,
-        ];
-        ui.close();
-    }
-    if ui.button(lang.t("duplicate")).clicked() {
-        op = Some(Action::Copy);
-    }
-    if ui
-        .add_enabled(
-            !layer.locked,
-            egui::Button::new(lang.t("remove")).shortcut_text("Del"),
-        )
-        .clicked()
-    {
-        op = Some(Action::Remove);
-    }
-    if op.is_some() {
-        ui.close();
-    }
-    op
-}
+pub(crate) mod layer;
 
 impl Editor {
     pub fn edit_dialog(&mut self, dialog: Dialog) {
@@ -109,6 +69,13 @@ impl Editor {
             }
             Action::Copy => {
                 layers.insert(i + 1, layers[i].clone());
+                if layers.len() > pixel_core::Scene::MAX_LAYERS
+                    || self.doc.validate_components().is_err()
+                {
+                    self.doc.scenes.get_mut(id).unwrap().layers.remove(i + 1);
+                    self.message = self.lang.t("scene-component-invalid");
+                    return;
+                }
                 self.layer = i + 1;
             }
             Action::Remove if !layers[i].locked => {
@@ -233,10 +200,19 @@ impl Editor {
         Some(layer)
     }
 
-    fn insert_layer(&mut self, id: &str, layer: Layer) {
+    pub(crate) fn insert_layer(&mut self, id: &str, layer: Layer) {
         if let Some(scene) = self.doc.scenes.get_mut(id) {
             let index = scene.layers.len();
+            if index >= pixel_core::Scene::MAX_LAYERS {
+                self.message = self.lang.t("drop-limit");
+                return;
+            }
             scene.layers.push(layer);
+            if self.doc.validate_components().is_err() || !self.doc.fits_project_file() {
+                self.doc.scenes.get_mut(id).unwrap().layers.pop();
+                self.message = self.lang.t("drop-limit");
+                return;
+            }
             if self.scene_id() == Some(id) {
                 self.layer = index;
                 self.output = false;
@@ -252,10 +228,10 @@ impl Editor {
             && self.pending.is_none()
             && !egui::Popup::is_any_open(ui.ctx())
             && ui.memory(|m| m.focused().is_none() && m.top_modal_layer().is_none())
-            && ui.input(|i| i.key_pressed(egui::Key::Delete))
+            && let Some(op) = ui.input(layer::shortcut)
             && let Some(id) = self.scene_id().map(String::from)
         {
-            self.apply_layer(&id, self.layer, Action::Remove);
+            self.layer_command(&id, self.layer, op);
         }
         let Some(dialog) = self.dialog.take() else {
             return;

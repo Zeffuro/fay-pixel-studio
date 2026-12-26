@@ -10,7 +10,10 @@ use std::time::{Duration, Instant};
 const STALE: Duration = Duration::from_secs(100);
 
 mod commentary;
+mod conditions;
 mod finals;
+mod rehearsal;
+pub(super) use rehearsal::Rehearsal;
 pub(super) mod plan;
 mod summary;
 pub(super) mod symbols;
@@ -99,6 +102,8 @@ pub struct Options {
     additional: Vec<Target>,
     pub(super) secondary: plan::Secondary,
     pub(super) plan: plan::Plan,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    conditions: Vec<conditions::Rule>,
     pub goals: bool,
     pub club_only: bool,
     pub kickoff: bool,
@@ -122,6 +127,7 @@ impl Default for Options {
             additional: Vec::new(),
             secondary: Default::default(),
             plan: Default::default(),
+            conditions: Vec::new(),
             goals: true,
             club_only: false,
             kickoff: true,

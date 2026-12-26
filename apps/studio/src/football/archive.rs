@@ -3,9 +3,12 @@ mod matches;
 mod packing;
 mod replay;
 mod store;
+pub(super) use store::visit_reports;
 mod target;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(super) use tests::history_fixture;
 mod viewer;
 
 use super::{Editor, I18n, feed};
@@ -321,13 +324,7 @@ impl Library {
         managed: bool,
     ) -> bool {
         let t = |key| lang.t(key);
-        if !self.opened {
-            self.opened = true;
-            let today = Local::now().date_naive();
-            self.from = (today - chrono::Days::new(6)).to_string();
-            self.until = today.to_string();
-            self.start(Task::List(None), ui.ctx());
-        }
+        self.ensure_open(ui);
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(self.job.is_none(), egui::Button::new(t("archive-import")))
@@ -374,6 +371,38 @@ impl Library {
         if !self.error.is_empty() {
             ui.colored_label(ui.visuals().warn_fg_color, &self.error);
         }
+        self.match_picker(ui, lang)
+    }
+
+    fn ensure_open(&mut self, ui: &Ui) {
+        if !self.opened {
+            self.opened = true;
+            let today = Local::now().date_naive();
+            self.from = (today - chrono::Days::new(6)).to_string();
+            self.until = today.to_string();
+            self.start(Task::List(None), ui.ctx());
+        }
+    }
+
+    pub(super) fn player_match(
+        &mut self,
+        ui: &mut Ui,
+        lang: &I18n,
+    ) -> Option<&pixel_football::archive::Match> {
+        self.ensure_open(ui);
+        if self.job.is_some() {
+            ui.spinner();
+        }
+        if !self.error.is_empty() {
+            ui.colored_label(ui.visuals().warn_fg_color, &self.error);
+        }
+        if !self.match_picker(ui, lang) {
+            return None;
+        }
+        self.viewer.as_ref().map(|v| &v.data)
+    }
+
+    fn match_picker(&mut self, ui: &mut Ui, lang: &I18n) -> bool {
         let selected = self
             .viewer
             .as_ref()

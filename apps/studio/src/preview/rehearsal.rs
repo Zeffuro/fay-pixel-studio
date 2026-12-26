@@ -70,11 +70,12 @@ impl Rehearsal {
         }
         let clip = &self.sequence.items()[self.index];
         // Start each cue's clock when its decoder has produced the first frame.
-        let frame = self.preview.renderer.frame_at(
+        let frame = self.preview.renderer.render(
             &self.project,
             &clip.scene_id,
             clip.duration_ms,
             self.start + self.elapsed,
+            Some((&self.sequence, self.index)),
         )?;
         self.last = frame.as_ref().map(|_| now);
         Ok(frame)
@@ -197,6 +198,43 @@ mod tests {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(1));
         }
+    }
+
+    #[test]
+    fn rehearsal_reads_linked_scene_and_fades_without_extending_the_cue() -> Result<()> {
+        let mut registry = Registry::default();
+        pixel_sources::register(&mut registry)?;
+        let mut project = Project::default();
+        let swatch = |color: [u8; 3]| Scene {
+            name: format!("{color:?}"),
+            layers: vec![Layer::new("solid", json!({"color":color}))],
+        };
+        let child = project.insert_scene(swatch([200, 0, 0]));
+        let parent = project.add_scene(
+            Scene {
+                name: "Parent".into(),
+                layers: vec![],
+            },
+            1000,
+        );
+        project.add_component(&parent, &child)?;
+        project.add_scene(swatch([0, 0, 100]), 1000);
+        project.playlist_mut().transition.style = pixel_core::TransitionStyle::Fade;
+        let mut rehearsal = Rehearsal::new(project, None, Arc::new(registry))?;
+        let now = Instant::now();
+        for (ms, expected) in [
+            (0, [200, 0, 0]),
+            (1000, [200, 0, 0]),
+            (1250, [100, 0, 50]),
+            (1500, [0, 0, 100]),
+        ] {
+            assert_eq!(
+                ready(&mut rehearsal, now + Duration::from_millis(ms)).frame[0],
+                expected
+            );
+        }
+        assert_eq!(rehearsal.sequence.duration_ms(), 2000);
+        Ok(())
     }
 
     #[test]

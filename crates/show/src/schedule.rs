@@ -232,7 +232,7 @@ impl Project {
             Playlist {
                 items,
                 looped: self.schedule.repeat,
-                limit_ms: 0,
+                ..Default::default()
             },
         );
         (Some(project), errors)
@@ -248,17 +248,14 @@ impl Project {
                 let Target::Scene(id) = cue.target else {
                     anyhow::bail!("Expected a compiled scene")
                 };
-                let scene = self
-                    .scenes
-                    .get(&id)
-                    .ok_or_else(|| anyhow::anyhow!("Missing scene {id}"))?;
+                let scene = self.resolved_scene(&id)?;
                 let bytes = *sizes
                     .entry(id)
-                    .or_insert_with(|| serde_json::to_vec(scene).map_or(usize::MAX, |v| v.len()));
+                    .or_insert_with(|| serde_json::to_vec(&scene).map_or(usize::MAX, |v| v.len()));
                 total = total.saturating_add(bytes);
                 anyhow::ensure!(total <= 32 * 1024 * 1024, "Scheduled scenes exceed 32 MiB");
                 Ok(Interrupt {
-                    scene: scene.clone(),
+                    scene: scene.into_owned(),
                     duration_ms: cue.duration_ms,
                     slot: None,
                 })

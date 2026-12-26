@@ -21,15 +21,21 @@ struct Labels {
 }
 
 impl Labels {
-    fn new(lang: &I18n) -> Self {
+    fn new(lang: &I18n, menu: &Menu) -> Self {
         let label = |key| lang.t(key).replace('_', "__");
         Self {
-            show: label("tray-show"),
+            show: menu.show_label(lang).replace('_', "__"),
             mode: label("tray-mode"),
             manual: label("scene-mode"),
             timed: label("playlist-mode"),
-            scenes: label("scenes"),
-            playlists: label("tray-playlists"),
+            scenes: Menu::target_label(lang, lang.t("scenes"), menu.scenes.is_empty())
+                .replace('_', "__"),
+            playlists: Menu::target_label(
+                lang,
+                lang.t("tray-playlists"),
+                menu.playlists.is_empty(),
+            )
+            .replace('_', "__"),
             stop: label("tray-stop"),
             blank: label("tray-blank"),
             resume: label("tray-resume"),
@@ -50,7 +56,7 @@ impl Icon {
                 height: image.height.try_into()?,
                 data,
             },
-            labels: Labels::new(lang),
+            labels: Labels::new(lang, &Menu::default()),
             state: Menu::default(),
             events: events.clone(),
         };
@@ -59,7 +65,7 @@ impl Icon {
 
     pub fn sync(&self, lang: &I18n, menu: &Menu) {
         self.0.update(|item| {
-            item.labels = Labels::new(lang);
+            item.labels = Labels::new(lang, menu);
             item.state.clone_from(menu);
         });
     }
@@ -203,7 +209,7 @@ fn menu_preserves_target_ids_and_ignores_disabled_clicks() {
             height: 1,
             data: vec![0; 4],
         },
-        labels: Labels::new(&I18n::new(crate::i18n::Language::English)),
+        labels: Labels::new(&I18n::new(crate::i18n::Language::English), &Menu::default()),
         state: Menu {
             playlists: vec![Entry {
                 id: "summer".into(),

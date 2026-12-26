@@ -5,6 +5,7 @@ use crate::{
 };
 use eframe::egui;
 use pixel_football::archive::{Event, Match};
+use pixel_show::playback::history::{Decision, History, Ticket};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -50,7 +51,7 @@ pub(in crate::football) struct Settings {
     scorer: bool,
     seconds: u8,
     pub(super) expiry_seconds: u16,
-    enabled: BTreeSet<String>,
+    pub(in crate::football) enabled: BTreeSet<String>,
     pub(super) plans: BTreeMap<String, plan::Mode>,
     pub(in crate::football) symbols: super::symbols::Styles,
     pub(in crate::football) presentation: super::symbols::Presentation,
@@ -211,6 +212,8 @@ impl Settings {
     }
 }
 
+type AlertBatch = (Vec<Interrupt>, Ticket, u8, Option<usize>);
+
 impl State {
     pub(super) fn cancel_replay(&self) {
         if let Some(replay) = &self.replay {
@@ -253,7 +256,11 @@ impl State {
         }
     }
 
-    fn batch(&mut self, notice: &live::Notice, slot: Option<u8>) -> (Vec<Interrupt>, u8) {
+    pub(super) fn batch(
+        &mut self,
+        notice: &live::Notice,
+        slot: Option<u8>,
+    ) -> (Vec<Interrupt>, u8) {
         let game = &notice.game;
         let secondary = self.secondary(game);
         let mut batch = self.incoming(game, &[notice.event], slot);
@@ -288,6 +295,11 @@ impl State {
         }
         if notice.suppressed {
             batch.clear();
+        } else if secondary == plan::Secondary::Full
+            && !batch.is_empty()
+            && let Some(scene) = self.options.conditional_scene(notice)
+        {
+            batch = vec![scene];
         }
         (
             batch,
@@ -309,6 +321,9 @@ impl State {
             detail: self.last_play.clone(),
             suppressed: false,
         };
+        if let Some(scene) = options.conditional_scene(&notice) {
+            batch = vec![scene];
+        }
         for cue in &mut batch {
             crate::football::score::freeze(
                 &mut cue.scene,
@@ -349,19 +364,50 @@ impl State {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn batches(
         &mut self,
         notices: &[live::Notice],
         slot: Option<u8>,
         scores: &Scores,
     ) -> Vec<(Vec<Interrupt>, u8, Option<usize>)> {
-        let mut batches: Vec<(Vec<Interrupt>, u8, Option<usize>)> = vec![];
-        let mut group = None;
+        self.tracked_batches(notices, slot, scores, &History::default())
+            .into_iter()
+            .map(|(batch, _, priority, final_index)| (batch, priority, final_index))
+            .collect()
+    }
+
+    fn tracked_batches(
+        &mut self,
+        notices: &[live::Notice],
+        slot: Option<u8>,
+        scores: &Scores,
+        history: &History,
+    ) -> Vec<AlertBatch> {
+        let mut batches: Vec<AlertBatch> = vec![];
+        let mut group: Option<(&str, usize)> = None;
         for (index, notice) in notices.iter().enumerate() {
             let final_index = (notice.event == MatchEvent::Final).then_some(index);
             scores.observe(notice);
             let (mut batch, priority) = self.batch(notice, slot);
+            let kind = match notice.event {
+                MatchEvent::Goal { .. } => "live-goals",
+                MatchEvent::HalfTime => "live-half",
+                MatchEvent::Final => "live-final",
+                MatchEvent::Kickoff => "live-kickoff",
+                MatchEvent::Detail => "match-commentary",
+            };
+            let ticket = history.track("football", kind);
             if batch.is_empty() {
+                ticket.set(Decision::Skipped(if self.muted {
+                    "history-filtered"
+                } else if notice.suppressed {
+                    "history-suppressed"
+                } else if self.secondary(&notice.game) == plan::Secondary::Silent {
+                    "live-silent"
+                } else {
+                    "history-disabled"
+                }));
                 continue;
             }
             for cue in &mut batch {
@@ -383,14 +429,13 @@ impl State {
                 },
             );
             if notice.event == MatchEvent::Detail {
-                batches.push((batch, priority, None));
+                batches.push((batch, ticket, priority, None));
                 continue;
             }
             if let Some((id, i)) = group
                 && id == notice.game.id.as_str()
             {
-                let (previous, rank, end): &mut (Vec<Interrupt>, u8, Option<usize>) =
-                    &mut batches[i];
+                let (previous, _, rank, end) = &mut batches[i];
                 if batch.len() == 1
                     && batch[0]
                         .scene
@@ -399,19 +444,21 @@ impl State {
                         .is_some_and(|l| l.kind == "football.scoreboard")
                     && previous.last().is_some_and(|p| p.scene == batch[0].scene)
                 {
+                    ticket.set(Decision::Skipped("history-merged"));
                     *rank = (*rank).max(priority);
                     *end = final_index.or(*end);
                     continue;
                 }
                 if previous.len() + batch.len() <= 8 {
                     previous.extend(batch);
+                    ticket.set(Decision::Skipped("history-merged"));
                     *rank = (*rank).max(priority);
                     *end = final_index.or(*end);
                     continue;
                 }
             }
             group = Some((notice.game.id.as_str(), batches.len()));
-            batches.push((batch, priority, final_index));
+            batches.push((batch, ticket, priority, final_index));
         }
         batches
     }
@@ -426,13 +473,17 @@ impl State {
     ) {
         let mut missed = false;
         self.use_output_size(status);
-        for (batch, priority, index) in
-            self.batches(notices, status.event_slots.first().copied(), scores)
-        {
+        let history = player.history().unwrap_or_default();
+        for (batch, ticket, priority, index) in self.tracked_batches(
+            notices,
+            status.event_slots.first().copied(),
+            scores,
+            &history,
+        ) {
             let report = index
                 .and_then(|i| self.final_report(&notices[i], now))
                 .unwrap_or_default();
-            missed |= !player.enqueue_with_report_end(
+            let submitted = player.tracked(ticket.clone()).enqueue_with_report_end(
                 status.playback_id,
                 batch,
                 priority,
@@ -440,6 +491,16 @@ impl State {
                 report,
                 self.options.replay_end(),
             );
+            if !submitted {
+                ticket.set(Decision::Skipped(if status.blanked {
+                    "tray-blanked"
+                } else if !status.playing {
+                    "live-start-output"
+                } else {
+                    "live-busy"
+                }));
+                missed = true;
+            }
             self.report.missed = missed;
         }
     }
@@ -594,7 +655,16 @@ mod tests {
         assert_eq!((batches[0].1, batches[0].2), (9, Some(1)));
         assert_eq!(state.finals.pop(), Some(game.clone()));
         end.suppressed = true;
-        assert!(state.batches(&[end], None, &Scores::default()).is_empty());
+        let history = History::default();
+        assert!(
+            state
+                .tracked_batches(&[end], None, &Scores::default(), &history)
+                .is_empty()
+        );
+        assert_eq!(
+            history.entries()[0].decision,
+            Decision::Skipped("history-suppressed")
+        );
         assert_eq!(state.finals, vec![game]);
     }
 

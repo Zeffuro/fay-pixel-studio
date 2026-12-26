@@ -3,6 +3,7 @@ use eframe::egui::{self, ComboBox, TextEdit, Ui};
 use pixel_core::Registry;
 use serde_json::Value;
 use std::sync::{Once, OnceLock};
+mod completion;
 
 pub(crate) fn variable_token(name: &str, field: &str) -> String {
     if name == "clock" && field == "format" {
@@ -39,7 +40,7 @@ fn group_header(ui: &mut Ui, mut title: String) -> egui::Response {
         .response
 }
 
-fn variable_picker(ui: &mut Ui, lang: &I18n, registry: &Registry) -> Option<String> {
+pub(super) fn variable_picker(ui: &mut Ui, lang: &I18n, registry: &Registry) -> Option<String> {
     let button = ui.button(lang.t("text-insert"));
     let id = button.id.with("query");
     let mut picked = None;
@@ -114,6 +115,19 @@ fn variable_picker(ui: &mut Ui, lang: &I18n, registry: &Registry) -> Option<Stri
     picked
 }
 
+pub(super) fn variable_field(ui: &mut Ui, lang: &I18n, registry: &Registry, text: &mut String) {
+    let field = ui.make_persistent_id("progress-value");
+    let suggestions = completion::Suggestions::before(ui, field);
+    let edit = TextEdit::singleline(text)
+        .id(field)
+        .desired_width(f32::INFINITY)
+        .show(ui);
+    if let Some((_, key)) = suggestions.show(ui, &edit, text, registry, lang) {
+        *text = key;
+        edit.response.request_focus();
+    }
+}
+
 pub(super) fn content(ui: &mut Ui, lang: &I18n, registry: &Registry, values: &mut Value) {
     let mut text = values["text"].as_str().unwrap_or("Hello!").to_owned();
     let mut token = None;
@@ -121,14 +135,25 @@ pub(super) fn content(ui: &mut Ui, lang: &I18n, registry: &Registry, values: &mu
         ui.weak(lang.t("sources-field-text"));
         token = variable_picker(ui, lang, registry);
     });
+    let field = ui.make_persistent_id("text-content");
+    let suggestions = completion::Suggestions::before(ui, field);
     let mut edit = TextEdit::singleline(&mut text)
-        .id(ui.make_persistent_id("text-content"))
+        .id(field)
         .desired_width(f32::INFINITY)
         .show(ui);
+    let mut replace = None;
+    if token.is_none()
+        && let Some((range, key)) = suggestions.show(ui, &edit, &text, registry, lang)
+    {
+        token = Some(key);
+        replace = Some(range);
+    }
     if let Some(key) = token {
         use egui::text::{CCursor, CCursorRange};
         let end = text.chars().count();
-        let range = if text == "Hello!" {
+        let range = if let Some(range) = replace {
+            range
+        } else if text == "Hello!" {
             0..end
         } else {
             edit.state
@@ -144,7 +169,7 @@ pub(super) fn content(ui: &mut Ui, lang: &I18n, registry: &Registry, values: &mu
                 .map_or(text.len(), |(i, _)| i)
         };
         text.replace_range(byte(range.start)..byte(range.end), &key);
-        let cursor = CCursor::new(range.start.min(end) + key.len());
+        let cursor = CCursor::new(range.start.min(end) + key.chars().count());
         edit.state
             .cursor
             .set_char_range(Some(CCursorRange::one(cursor)));
@@ -203,7 +228,7 @@ pub(super) fn picker(
         super::picker::stepper(ui, lang, index, choices.len() + fonts.len(), |ui, width| {
             let id = ui.make_persistent_id("font-search");
             let popup = ComboBox::from_id_salt("font")
-                .selected_text(current)
+                .selected_text(&current)
                 .width(width)
                 .height(330.)
                 .truncate()
@@ -244,6 +269,7 @@ pub(super) fn picker(
                         ui.weak(lang.t("font-loading"));
                     }
                 });
+            popup.response.on_hover_text(&current);
             if popup.inner.is_none() {
                 ui.data_mut(|d| d.remove::<String>(id));
             }

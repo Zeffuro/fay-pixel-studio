@@ -15,7 +15,9 @@ fn entry(path: &Path) -> Result<Option<Metadata>> {
 }
 
 pub(super) fn reserved(path: &Path) -> Result<bool> {
-    Ok(entry(path)?.is_some() || entry(&path.with_extension("fired.json"))?.is_some())
+    Ok(entry(path)?.is_some()
+        || entry(&path.with_extension("fired.json"))?.is_some()
+        || entry(&path.with_extension("obs.json"))?.is_some())
 }
 
 impl Profiles {
@@ -153,6 +155,32 @@ mod tests {
         assert_eq!(p.current(&Default::default())?, doc);
         fs::remove_file(p.path(1)?)?;
         assert!(p.current(&Default::default()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn copying_a_profile_keeps_obs_links_with_the_original() -> Result<()> {
+        let (_dir, mut profiles) = setup()?;
+        let original = profiles.obs_path().unwrap();
+        fs::write(&original, b"saved links")?;
+        let doc = Project::default();
+        profiles.save(&doc)?;
+        profiles.create("Copy".into(), &doc)?;
+        assert!(!profiles.obs_path().unwrap().exists());
+        profiles.select(0, &Default::default())?;
+        assert_eq!(fs::read(profiles.obs_path().unwrap())?, b"saved links");
+        Ok(())
+    }
+
+    #[test]
+    fn orphaned_obs_links_are_not_inherited_by_the_next_profile() -> Result<()> {
+        let (_dir, mut profiles) = setup()?;
+        let old = profiles.path(1)?.with_extension("obs.json");
+        fs::write(&old, b"old mappings")?;
+        profiles.create("New".into(), &Project::default())?;
+        assert_eq!(profiles.catalog.ids, [0, 2]);
+        assert!(!profiles.obs_path().unwrap().exists());
+        assert_eq!(fs::read(old)?, b"old mappings");
         Ok(())
     }
 

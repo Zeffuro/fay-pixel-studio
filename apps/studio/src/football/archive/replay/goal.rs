@@ -62,6 +62,33 @@ fn fixture() -> anyhow::Result<Match> {
     )
 }
 
+fn media_registry() -> anyhow::Result<Registry> {
+    let mut registry = Registry::default();
+    pixel_sources::register(&mut registry)?;
+    pixel_football::register(&mut registry)?;
+    AlertMedia::default().register(&mut registry)?;
+    Ok(registry)
+}
+
+fn intro_gif(
+    path: &std::path::Path,
+    height: u32,
+    delay_ms: u32,
+    colors: [[u8; 4]; 2],
+) -> anyhow::Result<()> {
+    let mut encoder = GifEncoder::new(std::fs::File::create_new(path)?);
+    for color in colors {
+        let frame = RgbaImage::from_pixel(1, height, Rgba(color));
+        encoder.encode_frame(Frame::from_parts(
+            frame,
+            0,
+            0,
+            Delay::from_numer_denom_ms(delay_ms, 1),
+        ))?;
+    }
+    Ok(())
+}
+
 #[test]
 fn media_intro_and_portrait_banner_play_once_per_confirmed_goal() -> anyhow::Result<()> {
     let m = fixture()?;
@@ -69,21 +96,8 @@ fn media_intro_and_portrait_banner_play_once_per_confirmed_goal() -> anyhow::Res
     assert_eq!(m.events[0].kind, Kind::Penalty);
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("goal.gif");
-    let mut encoder = GifEncoder::new(std::fs::File::create_new(&path)?);
-    for color in [[255, 0, 0, 255], [0, 255, 0, 255]] {
-        let frame = RgbaImage::from_pixel(1, 2, Rgba(color));
-        encoder.encode_frame(Frame::from_parts(
-            frame,
-            0,
-            0,
-            Delay::from_numer_denom_ms(100, 1),
-        ))?;
-    }
-    drop(encoder);
-    let mut registry = Registry::default();
-    pixel_sources::register(&mut registry)?;
-    pixel_football::register(&mut registry)?;
-    AlertMedia::default().register(&mut registry)?;
+    intro_gif(&path, 2, 100, [[255, 0, 0, 255], [0, 255, 0, 255]])?;
+    let registry = media_registry()?;
     let mut live = feed::Options::default();
     live.visuals.intro = Visual::Image(path.to_string_lossy().into_owned());
     live.visuals.intro_options.duration_ms = 2000;
@@ -186,20 +200,8 @@ fn goal_video_and_linked_gif_share_trim_timing_across_live_and_replay() -> anyho
     let m = fixture()?;
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("start.gif");
-    let mut encoder = GifEncoder::new(std::fs::File::create_new(&path)?);
-    for color in [[0, 0, 0, 255], [217, 45, 63, 255]] {
-        encoder.encode_frame(Frame::from_parts(
-            RgbaImage::from_pixel(1, 1, Rgba(color)),
-            0,
-            0,
-            Delay::from_numer_denom_ms(200, 1),
-        ))?;
-    }
-    drop(encoder);
-    let mut registry = Registry::default();
-    pixel_sources::register(&mut registry)?;
-    pixel_football::register(&mut registry)?;
-    AlertMedia::default().register(&mut registry)?;
+    intro_gif(&path, 1, 200, [[0, 0, 0, 255], [217, 45, 63, 255]])?;
+    let registry = media_registry()?;
     let mut live = feed::Options::default();
     let old: feed::Options = ron::from_str("(visuals:(intro_options:(duration_ms:1500)))")?;
     assert!(!old.visuals.intro_options.trim_intro);

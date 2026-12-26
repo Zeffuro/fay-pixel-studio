@@ -21,9 +21,13 @@ pub enum Tab {
     Widgets,
     Schedule,
     Drawing,
+    Assets,
+    Broadcast,
 }
 
 impl Tab {
+    const TOOLS: [Self; 2] = [Self::Assets, Self::Broadcast];
+
     pub const PLUGINS: [Self; 5] = [
         Self::Football,
         Self::Stream,
@@ -39,6 +43,8 @@ impl Tab {
             Self::Layers => "layers",
             Self::Stage => "stage",
             Self::Drawing => "art-edit",
+            Self::Assets => "assets-title",
+            Self::Broadcast => "obs-title",
             Self::Football => "football",
             Self::Stream => "stream-title",
             Self::Widgets => "board-title",
@@ -117,6 +123,12 @@ impl Preferences {
         }
         if let Some(path) = self.dock.find_tab(&tab) {
             let _ = self.dock.set_active_tab(path);
+        } else if Tab::TOOLS.contains(&tab)
+            && let Some(stage) = self.dock.find_tab(&Tab::Stage)
+            && let Ok(leaf) = self.dock.leaf_mut(stage.node_path())
+        {
+            leaf.insert_tab(stage.tab.0 + 1, tab);
+            leaf.scroll = 0.;
         }
     }
 
@@ -169,8 +181,9 @@ impl Preferences {
         let tabs: Vec<_> = saved.dock.iter_all_tabs().map(|(_, t)| *t).collect();
         let expected = defaults
             .iter_all_tabs()
-            .map(|(_, t)| t)
+            .map(|(_, t)| *t)
             .filter(|t| !saved.editor.hidden_tabs.contains(t))
+            .chain(Tab::TOOLS.into_iter().filter(|t| tabs.contains(t)))
             .collect::<Vec<_>>();
         (tabs.len() == expected.len() && expected.iter().all(|t| tabs.contains(t))).then_some(saved)
     }
@@ -238,8 +251,8 @@ impl TabViewer for Editor {
             }
         }
     }
-    fn is_closeable(&self, _: &Tab) -> bool {
-        false
+    fn is_closeable(&self, tab: &Tab) -> bool {
+        Tab::TOOLS.contains(tab)
     }
     fn scroll_bars(&self, _: &Tab) -> [bool; 2] {
         [false, false]
@@ -260,6 +273,9 @@ impl TabViewer for Editor {
             ui.spacing_mut().button_padding = egui::vec2(7., 4.);
             match tab {
                 Tab::Stage => self.stage(ui),
+                Tab::Assets => self.asset_browser(ui),
+                Tab::Football => self.football_ui(ui),
+                Tab::Stream => self.stream_ui(ui),
                 Tab::Drawing => self.drawing_ui(ui),
                 Tab::Timeline => self.timeline(ui),
                 _ => {
@@ -272,10 +288,21 @@ impl TabViewer for Editor {
                             Tab::Layers => self.layers_ui(ui),
                             Tab::Inspector => self.properties(ui),
                             Tab::Outputs => self.displays(ui),
-                            Tab::Football => self.football_ui(ui),
-                            Tab::Stream => self.stream_ui(ui),
                             Tab::Widgets => self.widgets_ui(ui),
                             Tab::Schedule => self.schedule_ui(ui),
+                            Tab::Broadcast => {
+                                let size = self.doc.wall().map(|w| w.size()).unwrap_or((64, 16));
+                                if let Some(enabled) = self.broadcast.ui(
+                                    ui,
+                                    &self.lang,
+                                    size,
+                                    &self.doc,
+                                    self.profiles.obs_path(),
+                                ) {
+                                    self.settings.defaults.obs_source = enabled;
+                                    self.settings.mark_dirty();
+                                }
+                            }
                             _ => unreachable!(),
                         });
                 }
@@ -420,9 +447,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn dock_survives_language_change_and_restart() {
-        let mut prefs = Preferences {
+    fn example() -> Preferences {
+        Preferences {
             setup_pending: true,
             placement: Default::default(),
             audio: Default::default(),
@@ -434,7 +460,43 @@ mod tests {
             dock: layout(),
             spacing: Default::default(),
             editor: Default::default(),
-        };
+        }
+    }
+
+    #[test]
+    fn tools_open_once_restore_detached_and_close_without_changing_required_tabs() {
+        let decode =
+            |prefs: &Preferences| Preferences::decode(ron::to_string(prefs).unwrap().as_bytes());
+        let mut prefs = decode(&example()).unwrap();
+        let stage = prefs.dock.find_tab(&Tab::Stage).unwrap();
+        for tab in Tab::TOOLS {
+            assert!(prefs.dock.find_tab(&tab).is_none());
+            prefs.activate(tab);
+            prefs.activate(tab);
+            let path = prefs.dock.find_tab(&tab).unwrap();
+            assert_eq!(path.node_path(), stage.node_path());
+            assert_eq!(prefs.dock.leaf(path.node_path()).unwrap().active, path.tab);
+            prefs = decode(&prefs).unwrap();
+        }
+        let path = prefs.dock.find_tab(&Tab::Assets).unwrap();
+        prefs.dock.remove_tab(path).unwrap();
+        prefs.dock.add_window(vec![Tab::Assets]);
+        let detached = prefs.dock.find_tab(&Tab::Assets).unwrap();
+        let mut prefs = decode(&prefs).unwrap();
+        prefs.activate(Tab::Assets);
+        assert_eq!(prefs.dock.find_tab(&Tab::Assets), Some(detached));
+        let obs = prefs.dock.find_tab(&Tab::Broadcast).unwrap();
+        prefs.dock.remove_tab(obs).unwrap();
+        let mut prefs = decode(&prefs).unwrap();
+        assert!(prefs.dock.find_tab(&Tab::Broadcast).is_none());
+        assert_eq!(prefs.dock.find_tab(&Tab::Stage), Some(stage));
+        prefs.dock.add_window(vec![Tab::Assets]);
+        assert!(decode(&prefs).is_none());
+    }
+
+    #[test]
+    fn dock_survives_language_change_and_restart() {
+        let mut prefs = example();
         let mut lang = I18n::new(prefs.language);
         prefs.localize(&lang);
         let saved = ron::to_string(&prefs).unwrap();

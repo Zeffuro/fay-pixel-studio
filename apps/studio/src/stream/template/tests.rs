@@ -1,6 +1,6 @@
 use super::EventIcons;
 use crate::stream::{Kind, Provider, Rule, rules::kinds, window::PROVIDERS};
-use pixel_core::{Canvas, Registry};
+use pixel_core::Canvas;
 use pixel_stream::sample;
 use serde_json::json;
 
@@ -29,7 +29,7 @@ fn formatted_counts_and_amounts_keep_their_types() {
 
 #[test]
 fn field_padding_has_the_same_pixels_as_explicit_spaces() -> anyhow::Result<()> {
-    let reg = registry();
+    let reg = crate::test_ui::registry();
     for kind in [Kind::Chat, Kind::Donation] {
         let mut event = sample(Provider::Twitch, kind);
         event.name = "É".into();
@@ -56,12 +56,6 @@ fn field_padding_has_the_same_pixels_as_explicit_spaces() -> anyhow::Result<()> 
     Ok(())
 }
 
-fn registry() -> Registry {
-    let mut reg = Registry::default();
-    pixel_sources::register(&mut reg).unwrap();
-    reg
-}
-
 #[test]
 fn aliases_and_named_icons_render_for_all_alert_types_and_panel_sizes() -> anyhow::Result<()> {
     for (alias, key) in [
@@ -82,7 +76,7 @@ fn aliases_and_named_icons_render_for_all_alert_types_and_panel_sizes() -> anyho
     ] {
         assert_eq!(EventIcons::icon_name(alias), Some(key));
     }
-    let reg = registry();
+    let reg = crate::test_ui::registry();
     let mut frame = Canvas::default();
     let icons: EventIcons = serde_json::from_value(json!({
         "goal": {"icon": [127, 64, 64, 64, 64, 64, 64], "color": [215, 89, 61]}
@@ -130,7 +124,7 @@ fn aliases_and_named_icons_render_for_all_alert_types_and_panel_sizes() -> anyho
 
 #[test]
 fn gaps_and_braces_respect_the_template_boundary_and_unicode_cutoff() {
-    let reg = registry();
+    let reg = crate::test_ui::registry();
     let mut e = sample(Provider::StreamElements, Kind::Donation);
     e.name = "{icon:goal}".into();
     e.message = "⚽{leeg:80}".into();
@@ -172,7 +166,7 @@ fn repeating_panel_art_ignores_hidden_slow_lettering() -> anyhow::Result<()> {
         template: "{icon:red}".into(),
         ..Default::default()
     };
-    let reg = registry();
+    let reg = crate::test_ui::registry();
     let cue = rule
         .alert(&sample(Provider::Tipeee, Kind::Donation), &reg)
         .unwrap();
@@ -189,7 +183,7 @@ fn repeating_panel_art_ignores_hidden_slow_lettering() -> anyhow::Result<()> {
 #[test]
 fn panel_text_with_art_uses_a_rendered_single_pass_and_clears_the_last_frame() -> anyhow::Result<()>
 {
-    let reg = registry();
+    let reg = crate::test_ui::registry();
     let event = sample(Provider::Tipeee, Kind::Donation);
     let mut frame = Canvas::default();
     let rule = Rule {
@@ -228,7 +222,7 @@ fn panel_text_with_art_uses_a_rendered_single_pass_and_clears_the_last_frame() -
 fn single_pass_returns_after_the_actual_message_and_keeps_still_text_timing() -> anyhow::Result<()>
 {
     use crate::i18n::{I18n, Language};
-    let reg = registry();
+    let reg = crate::test_ui::registry();
     let event = sample(Provider::Tipeee, Kind::Donation);
     let mut rule = crate::stream::default_rule(&I18n::new(Language::English), Kind::Donation);
     assert!(rule.fit_pass);
@@ -277,7 +271,7 @@ fn single_pass_returns_after_the_actual_message_and_keeps_still_text_timing() ->
 
 #[test]
 fn accelerated_single_pass_uses_actual_speed_and_compacts_oversized_text() -> anyhow::Result<()> {
-    let reg = registry();
+    let reg = crate::test_ui::registry();
     let event = sample(Provider::Tipeee, Kind::Donation);
     let mut rule = Rule {
         template: "A".into(),

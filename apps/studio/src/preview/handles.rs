@@ -3,6 +3,7 @@ use eframe::egui::{
     pos2, vec2,
 };
 use pixel_core::{Layer, Scene};
+use pixel_show::playback::Snapshot;
 use rotation::Rotation;
 
 #[cfg(test)]
@@ -13,6 +14,8 @@ mod rotation;
 #[derive(Clone, Copy)]
 struct LayerBox {
     origin: [i32; 2],
+    offset: [i32; 2],
+    rotation: f32,
     dims: [u32; 2],
     adaptive: bool,
     crop: [u32; 4],
@@ -20,14 +23,22 @@ struct LayerBox {
 }
 
 impl LayerBox {
+    #[cfg(test)]
     fn new(layer: &Layer, stage: (u32, u32)) -> Self {
+        Self::at(layer, stage, 0)
+    }
+
+    fn at(layer: &Layer, stage: (u32, u32), ms: u64) -> Self {
         let (w, h) = layer.size.unwrap_or(stage);
+        let (offset, rotation) = layer.motion_at(ms);
         Self {
             origin: layer.origin,
+            offset,
+            rotation,
             dims: [w, h],
             adaptive: layer.size.is_none(),
             crop: layer.crop,
-            angle: layer.angle,
+            angle: layer.angle + rotation,
         }
     }
 
@@ -36,7 +47,8 @@ impl LayerBox {
     }
 
     fn center(self) -> Pos2 {
-        pos2(self.origin[0] as f32, self.origin[1] as f32) + self.half()
+        let [x, y] = std::array::from_fn(|i| self.origin[i].saturating_add(self.offset[i]));
+        pos2(x as f32, y as f32) + self.half()
     }
 
     fn pixel_offset(self) -> Vec2 {
@@ -225,8 +237,11 @@ impl super::Preview {
         canvas: Rect,
         scene: &mut Scene,
         selected: &mut usize,
-        size: (u32, u32),
+        snapshot: &Snapshot,
     ) {
+        let size = snapshot.size;
+        let ms = snapshot.elapsed_ms;
+        let shape_at = |layer: &Layer| LayerBox::at(layer, size, ms);
         let bounds = self.bounds;
         let scale = canvas.width() / size.0 as f32;
         let modifiers = ui.input(|i| i.modifiers);
@@ -241,10 +256,10 @@ impl super::Preview {
         let active = visible.filter(|l| !l.locked);
         let inside = press.is_some_and(|pos| {
             let p = (pos - canvas.min) / scale;
-            visible.is_some_and(|l| l.contains(size, p.x, p.y))
+            visible.is_some_and(|l| l.contains_at(size, p.x, p.y, ms))
         });
         let handle = press.and_then(|pos| {
-            let layer = LayerBox::new(active.filter(|_| bounds || alt)?, size);
+            let layer = shape_at(active.filter(|_| bounds || alt)?);
             if !alt
                 && let Some(rotation) = Rotation::new(layer, canvas, scale, painter.clip_rect())
                 && rotation.knob.distance(pos) <= 9.
@@ -259,7 +274,8 @@ impl super::Preview {
             && !response.dragged()
             && let (Some(handle), Some(layer)) = (handle.or(inside.then_some(Handle::Move)), active)
         {
-            ui.ctx().set_cursor_icon(handle.cursor(layer.angle, false));
+            ui.ctx()
+                .set_cursor_icon(handle.cursor(shape_at(layer).angle, false));
         }
         if response.secondary_clicked()
             && !inside
@@ -269,7 +285,7 @@ impl super::Preview {
             if let Some(index) = scene
                 .layers
                 .iter()
-                .rposition(|l| l.visible && l.contains(size, p.x, p.y))
+                .rposition(|l| l.visible && l.contains_at(size, p.x, p.y, ms))
             {
                 *selected = index;
             }
@@ -286,11 +302,11 @@ impl super::Preview {
                     scene
                         .layers
                         .iter()
-                        .rposition(|l| l.visible && !l.locked && l.contains(size, p.x, p.y))
+                        .rposition(|l| l.visible && !l.locked && l.contains_at(size, p.x, p.y, ms))
                 };
                 if let Some(index) = pick {
                     *selected = index;
-                    let start = LayerBox::new(&scene.layers[index], size);
+                    let start = shape_at(&scene.layers[index]);
                     let handle = handle
                         .or_else(|| {
                             if alt {
@@ -340,7 +356,7 @@ impl super::Preview {
                     (ArrowUp, 1, -1),
                     (ArrowDown, 1, 1),
                 ] {
-                    if ui.input(|i| i.key_pressed(key)) {
+                    if ui.input(|i| !i.modifiers.command && i.key_pressed(key)) {
                         layer.origin[axis] = layer.origin[axis].saturating_add(step);
                     }
                 }
@@ -349,7 +365,7 @@ impl super::Preview {
         if bounds {
             for (i, l) in scene.layers.iter().enumerate().filter(|(_, l)| l.visible) {
                 if i != *selected {
-                    LayerBox::new(l, size).outline(
+                    shape_at(l).outline(
                         &painter,
                         canvas,
                         scale,
@@ -368,7 +384,7 @@ impl super::Preview {
             } else {
                 crate::theme::accent(ui)
             };
-            let shape = LayerBox::new(layer, size);
+            let shape = shape_at(layer);
             shape.outline(&painter, canvas, scale, color, !layer.locked);
             if !layer.locked && bounds {
                 if let Some(Drag {
@@ -379,7 +395,7 @@ impl super::Preview {
                     rotation.on_layer(shape, canvas, scale).draw(
                         &painter,
                         color,
-                        Some(layer.angle),
+                        Some(shape.angle),
                     );
                 } else if !alt
                     && let Some(rotation) = Rotation::new(shape, canvas, scale, painter.clip_rect())
@@ -440,7 +456,11 @@ mod tests {
                         Rect::from_min_size(pos2(20., 20.), vec2(640., 160.)),
                         scene,
                         &mut selected,
-                        (64, 16),
+                        &Snapshot {
+                            size: (64, 16),
+                            elapsed_ms: 250,
+                            ..Default::default()
+                        },
                     );
                     view.finish_input(ui.input(|i| i.pointer.primary_down()));
                 },
@@ -541,6 +561,50 @@ mod tests {
         );
         assert_eq!(scene.layers[0].origin, [3, 0]);
         assert_eq!(scene.layers[1].origin, [9, 0]);
+    }
+
+    #[test]
+    fn drag_follows_the_animated_hit_box_and_moves_only_the_base() {
+        let mut layer = Layer {
+            origin: [2, 3],
+            size: Some((10, 4)),
+            tempo: 200,
+            ..Default::default()
+        };
+        layer.animation.keys.push(pixel_core::Keyframe {
+            ms: 1000,
+            offset: [40, 6],
+            rotation: 180.,
+            ..Default::default()
+        });
+        let mut scene = Scene {
+            name: String::new(),
+            layers: vec![layer.clone(), Layer::default()],
+        };
+        assert_eq!(
+            gesture(
+                &mut scene,
+                pos2(290., 130.),
+                30.,
+                PointerButton::Primary,
+                false,
+                false
+            ),
+            0
+        );
+        layer.origin[0] += 3;
+        assert_eq!(scene.layers[0], layer);
+        assert_eq!(
+            gesture(
+                &mut scene,
+                pos2(120., 70.),
+                0.,
+                PointerButton::Secondary,
+                false,
+                false
+            ),
+            1
+        );
     }
 
     #[test]

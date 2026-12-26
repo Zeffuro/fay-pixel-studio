@@ -1,0 +1,14 @@
+library-all = 所有場景
+library-loose = 無資料夾
+library-search = 搜尋場景或資料夾
+library-empty = 沒有符合的場景
+library-reset = 清除篩選條件
+library-star = 加入最愛
+library-unstar = 從最愛移除
+library-folders = 資料夾
+library-move = 移至資料夾
+library-new = 新增資料夾
+library-rename = 重新命名資料夾
+library-delete = 刪除資料夾
+library-keep = 將保留此資料夾中的場景。
+library-invalid = 請輸入 1 到 64 個字元且不重複的名稱。

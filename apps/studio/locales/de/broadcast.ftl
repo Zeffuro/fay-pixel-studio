@@ -1,0 +1,16 @@
+obs-leds = LED-Vorschau
+obs-alpha = Transparent
+obs-copy = URL kopieren
+obs-drag = Zu OBS hinzufügen…
+obs-tip = Jeder Link fügt eine eigene Quelle hinzu. Blende beim Stilwechsel die alte Quelle aus.
+obs-source = Ausgabe mit OBS teilen
+obs-how = Ziehe einen Link auf die OBS-Vorschau.
+obs-pixels = Pixel
+obs-black = Schwarzer Hintergrund
+obs-copied = URL kopiert
+obs-remember = Passwort merken
+obs-forget = Passwort vergessen
+obs-saved = Gespeichertes Passwort nutzen
+obs-map-error = Szenenverknüpfungen dieses Profils konnten nicht geladen oder gespeichert werden.
+obs-session = Zum Speichern sind ein Studio-Profil und OBS-Szenen-IDs nötig.
+obs-port = Port

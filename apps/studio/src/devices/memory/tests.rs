@@ -21,6 +21,25 @@ fn fixture() -> Result<(Registry, Project)> {
 }
 
 #[test]
+fn playlist_transition_cannot_use_existing_slots_or_open_the_slot_index() -> Result<()> {
+    let (registry, mut doc) = fixture()?;
+    let mut prefs = Startup::default();
+    prefs.managed_slots.insert("FIXTURE".into(), 5);
+    doc.playlist_mut().transition.style = pixel_core::TransitionStyle::Dissolve;
+    assert_eq!(slot_hint(&doc, &prefs), "scene-transition-hint");
+    let delivery = choose_at(
+        &doc,
+        &registry,
+        &prefs,
+        &AtomicBool::new(false),
+        vec![],
+        || panic!("unexpected memory access"),
+    )?;
+    assert!(matches!(delivery, Delivery::Temporary));
+    Ok(())
+}
+
+#[test]
 fn slot_guidance_matches_playback_without_writing_memory() -> Result<()> {
     let (registry, mut doc) = fixture()?;
     let mut prefs = Startup::default();

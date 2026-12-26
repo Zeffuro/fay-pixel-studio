@@ -462,8 +462,8 @@ fn player_records_keep_reserves_and_link_both_substitution_participants() {
     payload["rosters"] = json!([
         {"team":{"id":20},"formation":"4-2-3-1","roster":[
             {"starter":true,"jersey":"09","athlete":{"id":9,"fullName":"Jo","headshot":{"href":"https://a.espncdn.com/i/headshots/soccer/players/full/9.png"}},
-                "position":{"name":"Forward"},"stats":[{"name":"shots","displayName":"Shots","value":2}]},
-            {"athlete":{"id":7,"displayName":"Abe","headshot":{"href":"file:///local"}}},
+                "position":{"name":"Forward"},"formationPlace":"11","stats":[{"name":"shots","displayName":"Shots","value":2}]},
+            {"formationPlace":255,"athlete":{"id":7,"displayName":"Abe","headshot":{"href":"file:///local"}}},
             {"athlete":{"id":"7","displayName":"Duplicate"}}]},
         {"team":{"id":"10"},"formation":"4-3-3"},
         {"team":{"id":77},"roster":[{"athlete":{"id":4,"displayName":"Other"}}]}
@@ -477,6 +477,8 @@ fn player_records_keep_reserves_and_link_both_substitution_participants() {
     assert!(jo.starter && jo.away && !jo.headshot.is_empty());
     assert_eq!(jo.jersey, "09");
     assert_eq!(jo.position, "Forward");
+    assert_eq!(jo.formation_place, Some(11));
+    assert_eq!(m.players[1].formation_place, None);
     assert_eq!(jo.stats, [["Shots", "2"]]);
     assert!(!m.players[1].starter && m.players[1].headshot.is_empty());
     assert_eq!(m.events[0].player_id, "7");

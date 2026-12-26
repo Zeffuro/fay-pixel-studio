@@ -4,7 +4,10 @@
 mod actions;
 mod alert_template;
 mod artwork;
+mod assets;
 mod audio;
+mod broadcast;
+mod commands;
 mod deck;
 mod devices;
 mod drops;
@@ -13,7 +16,9 @@ mod editor;
 mod football;
 mod held;
 mod i18n;
+mod insights;
 mod inspector;
+mod local_http;
 mod media;
 mod pixels;
 mod placement;
@@ -28,6 +33,8 @@ mod signin;
 mod social;
 mod startup;
 mod stream;
+#[cfg(test)]
+mod test_ui;
 mod theme;
 mod toolbar;
 mod tray;
@@ -49,6 +56,13 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 use workspace::{Preferences, Tab};
 
 const INK: Color32 = Color32::from_rgb(13, 17, 24);
+
+fn unix_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
 
 fn main() -> eframe::Result {
     let launch = Launch::parse(std::env::args_os().nth(1));
@@ -106,6 +120,11 @@ enum Pending {
 }
 
 struct Editor {
+    palette: Option<commands::Palette>,
+    copied_transform: Option<editing::layer::Geometry>,
+    insights: insights::Windows,
+    assets: assets::Browser,
+    broadcast: broadcast::Broadcast,
     updates: updates::Updates,
     scheduler: schedule::Runtime,
     deck: deck::Deck,
@@ -155,6 +174,7 @@ struct Editor {
     output: bool,
     grid: bool,
     focus: Option<Tab>,
+    focus_canvas: bool,
 }
 
 impl Studio {
@@ -191,11 +211,11 @@ impl Studio {
         let lang = I18n::new(prefs.language);
         lang.install_fonts(&cc.egui_ctx);
         stream.normalize_order(&lang, &mut prefs.football.priorities);
-        let tray = tray::Tray::new(cc, &icon, &lang);
         prefs.localize(&lang);
         prefs.editor.theme.apply(&cc.egui_ctx);
         let doc = Project::default();
         let player = Playback::new(registry.clone());
+        stream.history = player.history();
         let live_match = football::live::LiveMatch::new(
             cc.egui_ctx.clone(),
             &player,
@@ -203,6 +223,11 @@ impl Studio {
             prefs.football.clone(),
         )?;
         let mut editor = Editor {
+            palette: None,
+            copied_transform: None,
+            insights: Default::default(),
+            assets: Default::default(),
+            broadcast: Default::default(),
             scheduler: Default::default(),
             deck: Default::default(),
             held: Default::default(),
@@ -259,11 +284,11 @@ impl Studio {
             output: false,
             grid: prefs.grid,
             focus: None,
+            focus_canvas: false,
         };
         editor.audio.options = prefs.audio.clone();
         editor.preview.leds.spacing = prefs.spacing;
         editor.preview.bounds = prefs.editor.bounds;
-        editor.settings.tray_available = tray.available();
         match profiles {
             Ok(profiles) => editor.profiles = profiles.unwrap_or_default(),
             Err(error) => editor.message = format!("{error:#}"),
@@ -297,6 +322,9 @@ impl Studio {
                     editor.show_scenes();
                 }
                 editor.path = explicit;
+                if managed && prefs.editor.obs_source {
+                    editor.broadcast.enable();
+                }
                 editor.load_schedule();
                 if prefs.setup_pending
                     && editor.can_run_setup()
@@ -318,6 +346,10 @@ impl Studio {
             Err(error) if editor.message.is_empty() => editor.message = format!("{error:#}"),
             Err(_) => {}
         }
+        let mut tray = tray::Tray::new(cc, &icon, &editor.lang);
+        editor.settings.tray_available = tray.available();
+        editor.refresh_playback();
+        tray.sync(&cc.egui_ctx, &editor, true);
         Ok(Self {
             hide_on_start: launch == Launch::SignInTray
                 && managed
@@ -331,6 +363,18 @@ impl Studio {
     }
 }
 
+impl Editor {
+    fn refresh_playback(&mut self) {
+        self.snapshot = self.player.status();
+        self.observe_output();
+        if !self.snapshot.playing {
+            self.held.stop();
+            self.devices.live = false;
+            self.output = false;
+        }
+    }
+}
+
 impl eframe::App for Studio {
     fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         let e = &mut self.editor;
@@ -340,16 +384,20 @@ impl eframe::App for Studio {
         if e.profiles.restore_requested(ctx) {
             self.tray.show();
         }
+        e.poll_recovery();
         e.poll_devices();
         e.poll_updates(ctx, self.prefs.setup_pending);
         if e.busy() {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
-        e.snapshot = e.player.status();
-        if !e.snapshot.playing {
-            e.held.stop();
-            e.devices.live = false;
-            e.output = false;
+        e.refresh_playback();
+        e.broadcast.update(ctx, &e.snapshot, &e.preview.leds);
+        if let Some(target) = e.broadcast.take_target(&e.doc)
+            && !e.closing
+            && !e.snapshot.blanked
+            && !e.snapshot.suspension_requested
+        {
+            e.follow_program(target);
         }
         let quit = self.tray.poll(ctx, e);
         e.settings.tray_available = self.tray.available();
@@ -394,6 +442,7 @@ impl eframe::App for Studio {
             return;
         }
         e.header(ui);
+        e.insights_ui(ui);
         e.begin_drawing_pass();
         e.footer(ui);
         let before = ui.input(|i| {
@@ -411,25 +460,32 @@ impl eframe::App for Studio {
         style.tab.tab_body.bg_fill = ui.visuals().window_fill;
         DockArea::new(&mut self.prefs.dock)
             .style(style)
-            .show_close_buttons(false)
             .show_leaf_close_all_buttons(false)
             .show_inside(ui, e);
+        e.assets.finish_frame();
         e.finish_drawing_pass(ui.ctx());
         e.media_drops(ui);
         e.audio_window(ui);
         e.editing_dialog(ui);
-        e.held.sync_rhythm(&e.doc);
-        e.held.sync_edits(
+        e.command_palette(ui);
+        e.held.sync_canvas(
+            e.settings.defaults.studio_mode,
             &e.doc,
             &e.registry,
             ui.input(|i| i.pointer.any_down()) || e.snapshot.paused,
         );
         if let Some(tab) = e.focus.take() {
+            if let Some(edit) = &mut e.pixels {
+                edit.project_input = tab != Tab::Drawing;
+            }
             self.prefs.activate(tab);
             if e.settings.defaults.hidden_tabs.contains(&tab) {
                 e.settings.defaults.hidden_tabs.retain(|t| *t != tab);
                 e.settings.mark_dirty();
             }
+        }
+        if std::mem::take(&mut e.focus_canvas) {
+            self.prefs.activate(Tab::Stage);
         }
         if let Some(before) = before
             && before != e.doc
