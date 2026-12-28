@@ -194,6 +194,20 @@ impl Checks {
                 self.issues.push(invalid(i, "schedule-base", cue));
             }
         }
+        for (i, row) in schedule.calendar.iter().enumerate() {
+            if crate::schedule::calendar::parse(&row.at).is_none() {
+                self.issues.push(
+                    Place::new(
+                        Tab::Schedule,
+                        "calendar-title",
+                        format!("#{} · {}", i + 1, row.at),
+                    )
+                    .issue("preflight-target"),
+                );
+            } else if duration(&row.cue.target, row.cue.duration_ms).is_none() {
+                self.issues.push(invalid(i, "calendar-title", &row.cue));
+            }
+        }
         let mut events = Vec::new();
         for (i, row) in schedule.timed.iter().enumerate() {
             let Some(ms) = duration(&row.cue.target, row.cue.duration_ms) else {

@@ -233,3 +233,29 @@ sources-progress-timer = Timer (seconds)
 sources-progress-value = Number or variable
 sources-progress-goal = Target
 sources-progress-track = Track color
+
+sources-particles = Particles
+sources-particles-fireworks = Fireworks
+sources-particles-confetti = Confetti
+sources-particles-sparks = Sparks
+sources-particles-stars = Falling stars
+sources-particles-density = Density (%)
+sources-particles-speed = Speed (%)
+sources-particles-gravity = Gravity (%)
+sources-particles-trail = Trail length (%)
+sources-particles-seed = Random seed
+sources-particles-tint = Color tint
+
+sources-countdown = Countdown
+countdown-target = Local target (YYYY-MM-DD HH:MM:SS)
+countdown-yearly = Repeat yearly (ignore year)
+countdown-hold = Yearly message duration (s)
+countdown-final-ten = Enlarge the last 10 seconds
+countdown-message = Message at zero ({ "{year}" } = target year)
+var-countdown-until = Until New Year or a custom date
+var-countdown-days = Days until New Year
+var-countdown-hours = Hours until New Year (00–23)
+var-countdown-minutes = Minutes until New Year (00–59)
+var-countdown-seconds = Seconds until New Year (00–59)
+var-countdown-total = Total seconds until New Year
+var-countdown-year = Incoming year

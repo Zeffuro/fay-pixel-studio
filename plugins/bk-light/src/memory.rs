@@ -202,6 +202,31 @@ impl Memory {
             .min_by_key(|(_, known)| (known != &Some(key), known.is_some()))
             .map(|(slot, known)| (slot, known != Some(key)))
     }
+
+    pub(crate) fn capacity(&self) -> u8 {
+        self.capacity
+    }
+
+    pub(crate) fn preload_plan(&self, keys: &[Fingerprint], reserved: &[u8]) -> Vec<(usize, u8)> {
+        let mut occupied = reserved.to_vec();
+        occupied.extend(keys.iter().filter_map(|&key| self.lookup(key)));
+        let mut writes = Vec::new();
+        for (index, &key) in keys.iter().enumerate() {
+            if self.lookup(key).is_some() || keys[..index].contains(&key) {
+                continue;
+            }
+            let Some((slot, _)) = self.reserve_event(&occupied, key) else {
+                break;
+            };
+            // Temporary connections have no playlist plan to identify occupied slots.
+            if reserved.is_empty() && self.known[slot as usize - 1].is_some() {
+                break;
+            }
+            occupied.push(slot);
+            writes.push((index, slot));
+        }
+        writes
+    }
 }
 
 #[cfg(test)]
@@ -210,6 +235,26 @@ mod tests {
     use crate::act1025::Kind;
     fn key(n: u8) -> Fingerprint {
         Fingerprint([n; 32])
+    }
+
+    #[test]
+    fn preload_keeps_playlist_alerts_and_later_hits_inside_managed_capacity() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("studio-preload-{}", std::process::id()));
+        let mut memory = Memory::open(&dir, "test", 5)?;
+        for slot in 1..=6 {
+            memory.record(slot, Some(key(slot)))?;
+        }
+        let keys = [key(8), key(8), key(5), key(9), key(6)];
+        assert!(memory.preload_plan(&keys, &[]).is_empty());
+        memory.record(3, None)?;
+        assert_eq!(memory.preload_plan(&keys, &[]), [(0, 3)]);
+        assert_eq!(memory.preload_plan(&keys, &[1, 4]), [(0, 3), (3, 2)]);
+        memory.record(3, Some(key(8)))?;
+        memory.record(2, Some(key(9)))?;
+        assert!(memory.preload_plan(&keys, &[1, 4]).is_empty());
+        drop(memory);
+        std::fs::remove_dir_all(dir)?;
+        Ok(())
     }
 
     #[test]

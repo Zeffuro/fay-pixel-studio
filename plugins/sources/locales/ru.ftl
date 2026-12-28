@@ -233,3 +233,29 @@ sources-progress-timer = Таймер (секунды)
 sources-progress-value = Число или переменная
 sources-progress-goal = Цель
 sources-progress-track = Цвет фона
+
+sources-particles = Частицы
+sources-particles-fireworks = Фейерверк
+sources-particles-confetti = Конфетти
+sources-particles-sparks = Искры
+sources-particles-stars = Падающие звёзды
+sources-particles-density = Плотность (%)
+sources-particles-speed = Скорость (%)
+sources-particles-gravity = Гравитация (%)
+sources-particles-trail = Длина следа (%)
+sources-particles-seed = Начальное значение генератора
+sources-particles-tint = Оттенок
+
+sources-countdown = Обратный отсчёт
+countdown-target = Местное время окончания (YYYY-MM-DD HH:MM:SS)
+countdown-yearly = Повторять ежегодно (без учёта года)
+countdown-hold = Длительность ежегодного сообщения (с)
+countdown-final-ten = Увеличить последние 10 секунд
+countdown-message = Сообщение при нуле ({ "{year}" } = год окончания)
+var-countdown-until = До Нового года или выбранной даты
+var-countdown-days = Дни до Нового года
+var-countdown-hours = Часы до Нового года (00–23)
+var-countdown-minutes = Минуты до Нового года (00–59)
+var-countdown-seconds = Секунды до Нового года (00–59)
+var-countdown-total = Всего секунд до Нового года
+var-countdown-year = Наступающий год

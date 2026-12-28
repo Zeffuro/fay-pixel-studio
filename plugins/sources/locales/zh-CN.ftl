@@ -233,3 +233,29 @@ sources-progress-timer = 计时器（秒）
 sources-progress-value = 数字或变量
 sources-progress-goal = 目标
 sources-progress-track = 背景颜色
+
+sources-particles = 粒子
+sources-particles-fireworks = 烟花
+sources-particles-confetti = 彩纸屑
+sources-particles-sparks = 火花
+sources-particles-stars = 流星
+sources-particles-density = 密度 (%)
+sources-particles-speed = 速度 (%)
+sources-particles-gravity = 重力 (%)
+sources-particles-trail = 拖尾长度 (%)
+sources-particles-seed = 随机种子
+sources-particles-tint = 色调
+
+sources-countdown = 倒计时
+countdown-target = 本地目标时间 (YYYY-MM-DD HH:MM:SS)
+countdown-yearly = 每年重复（忽略年份）
+countdown-hold = 每年消息显示时长（秒）
+countdown-final-ten = 放大最后 10 秒
+countdown-message = 归零消息（{ "{year}" } = 目标年份）
+var-countdown-until = 距离新年或自定义日期的时间
+var-countdown-days = 距新年的天数
+var-countdown-hours = 距新年的小时数 (00–23)
+var-countdown-minutes = 距新年的分钟数 (00–59)
+var-countdown-seconds = 距新年的秒数 (00–59)
+var-countdown-total = 距新年的总秒数
+var-countdown-year = 新年年份

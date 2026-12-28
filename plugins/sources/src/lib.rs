@@ -22,10 +22,12 @@ pub const INTERFACE_FONTS: [(&str, &[u8]); 4] = [
 ];
 
 pub mod art;
+mod countdown;
 mod effects;
 mod media;
 mod panel;
 mod panel_text;
+mod particles;
 mod pixel_fonts;
 mod readouts;
 pub use readouts::{Conditions, Counters, WeatherData};
@@ -94,8 +96,10 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     progress::register(registry)?;
     registry.add(solid::lamp_descriptor())?;
     text::register(registry)?;
+    countdown::register(registry)?;
     registry.add(panel_text::descriptor())?;
     panel::register(registry)?;
+    registry.add(particles::descriptor())?;
     effects::register(registry)
 }
 
@@ -139,11 +143,13 @@ mod tests {
             "pulse",
             "rainbow",
             "matrix",
+            "particles",
             "fire",
             "goal",
             "heart",
             "alarm",
             "clock",
+            "countdown",
             "date",
             "panel-clock",
             "panel-stopwatch",

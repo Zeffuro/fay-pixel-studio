@@ -1,6 +1,25 @@
 use super::events::banner;
 use super::*;
 
+#[test]
+fn calendar_skips_missed_steps_and_protects_the_remaining_window() -> Result<()> {
+    let player = Playback::new(Arc::new(registry()));
+    player.play(project(&[10], 10_000), vec![])?;
+    let id = wait(&player, |s| s.playing).playback_id;
+    let start = std::time::SystemTime::now() - Duration::from_millis(1350);
+    let run = ScheduleRun::calendar(vec![cue(50, 1000), cue(90, 1200)], start, true);
+    assert!(player.schedule_run(id, run, SequenceEnd::Direct));
+    let now = wait(&player, |s| s.scheduled);
+    assert_eq!(now.frame[0][0], 90);
+    assert!(now.event_elapsed_ms >= 350);
+    assert!(player.interrupt(cue(230, 300)));
+    let next = wait(&player, |s| s.frame.first().is_some_and(|p| p[0] == 230));
+    assert_eq!(next.schedule_pending, 0);
+    assert!(start.elapsed()?.as_millis() >= 2200);
+    wait(&player, |s| s.event.is_none() && s.playing);
+    Ok(())
+}
+
 fn cue(color: u8, ms: u64) -> Interrupt {
     banner(color, None, ms)
 }
@@ -158,7 +177,7 @@ fn cue_accepted_at_the_last_playlist_boundary_drains_before_idle() -> Result<()>
         assert!(!state.standalone && !state.stopped);
         state
             .schedule
-            .push_back((Arc::new(cue(140, 300)), SequenceEnd::Direct));
+            .extend(ScheduleRun::from(vec![cue(140, 300)]).queue());
         thread::sleep(Duration::from_millis(550));
     }
     let last = wait(&player, |s| s.scheduled);

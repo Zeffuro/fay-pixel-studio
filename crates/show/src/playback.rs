@@ -7,7 +7,8 @@ mod events;
 pub mod history;
 mod storage;
 pub use events::{
-    EnqueueResult, IdleAlert, Interrupt, InterruptSender, LiveScene, Resume, SequenceEnd,
+    CalendarStatus, EnqueueResult, IdleAlert, Interrupt, InterruptSender, LiveScene, Resume,
+    ScheduleRun, SequenceEnd,
 };
 use events::{EventOutput, Pending};
 pub use events::{MAX_REPORT_CARDS, MAX_REPORT_MS};
@@ -123,7 +124,7 @@ enum Start {
     Playlist,
     At(usize, u64),
     Scene(Arc<Scene>),
-    Schedule(Vec<Interrupt>),
+    Schedule(ScheduleRun),
     Alert(IdleAlert),
 }
 
@@ -144,7 +145,7 @@ struct State {
     playlist_kinds: Arc<Vec<String>>,
     queue: VecDeque<Job>,
     events: VecDeque<Pending>,
-    schedule: VecDeque<(Arc<Interrupt>, SequenceEnd)>,
+    schedule: VecDeque<(Arc<events::Scheduled>, SequenceEnd)>,
     live: Option<Arc<Scene>>,
     live_transition: pixel_core::Transition,
     resume: Resume,
@@ -290,12 +291,7 @@ impl Playback {
         let mut playlist_kinds = std::collections::BTreeSet::new();
         match start {
             Start::Scene(scene) => live = Some(scene),
-            Start::Schedule(cues) => {
-                schedule = cues
-                    .into_iter()
-                    .map(|cue| (Arc::new(cue), SequenceEnd::Direct))
-                    .collect()
-            }
+            Start::Schedule(cues) => schedule = cues.queue(),
             Start::Alert(batch) => idle = Some(batch),
             Start::Playlist | Start::At(..) => {
                 let sequence = project.sequence()?;

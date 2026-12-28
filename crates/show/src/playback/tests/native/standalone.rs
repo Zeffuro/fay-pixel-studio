@@ -1,6 +1,8 @@
 use super::super::events::banner;
 use super::*;
 
+mod preload;
+
 #[test]
 fn blank_clears_a_native_program_without_releasing_its_handle() -> Result<()> {
     let player = player()?;
@@ -380,6 +382,31 @@ fn update_during_upload_cannot_republish_stale_sources() -> Result<()> {
             fail
         );
         assert!(rx.try_recv().is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn calendar_sends_one_complete_panel_loop_but_streams_a_late_join() -> Result<()> {
+    use crate::playback::{ScheduleRun, SequenceEnd};
+    use std::time::SystemTime;
+    for late in [false, true] {
+        let player = player()?;
+        let (output, rx) = recorder(None);
+        player.play_clips(project(&[80], 5000), Box::new(output))?;
+        assert_eq!(next(&rx), (40, 5000));
+        let cue = Interrupt {
+            scene: scene(120, 6000),
+            duration_ms: 18000,
+            slot: None,
+        };
+        let start = SystemTime::now() - Duration::from_secs(u64::from(late));
+        let run = ScheduleRun::calendar(vec![cue], start, true);
+        assert!(player.schedule_run(player.status().playback_id, run, SequenceEnd::Direct));
+        assert_eq!(next(&rx), (60, if late { 0 } else { 6000 }));
+        let snapshot = wait(&player, |s| s.scheduled && !s.uploading);
+        assert_eq!(snapshot.live_frames, late);
+        player.stop();
     }
     Ok(())
 }

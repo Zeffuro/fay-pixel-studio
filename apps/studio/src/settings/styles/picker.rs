@@ -8,6 +8,7 @@ pub(in crate::settings) struct Picker {
     wording: Wording,
     confirm: Option<String>,
     notice: Option<&'static str>,
+    export_error: Option<String>,
 }
 
 impl Default for Picker {
@@ -19,6 +20,7 @@ impl Default for Picker {
             wording: Wording::default(),
             confirm: None,
             notice: None,
+            export_error: None,
         }
     }
 }
@@ -32,7 +34,7 @@ fn label(lang: &I18n, index: usize) -> String {
 }
 
 impl Book {
-    fn valid_name(&self, name: &str) -> bool {
+    pub(super) fn valid_name(&self, name: &str) -> bool {
         let name = name.trim().to_lowercase();
         !name.is_empty()
             && name.chars().count() <= 64
@@ -60,11 +62,34 @@ impl Book {
 }
 
 impl Picker {
+    pub(super) fn select_saved(&mut self, book: &Book, name: &str) {
+        self.index = BUILTINS.len() + book.0.keys().take_while(|key| key.as_str() < name).count();
+        self.wording = Wording::default();
+        self.confirm = None;
+        self.notice = None;
+        self.export_error = None;
+    }
+
     pub(super) fn ui(&mut self, ui: &mut Ui, current: &mut Current<'_>) -> bool {
         let lang = current.lang;
         let t = |key| lang.t(key);
         let mut changed = false;
-        ui.strong(t("settings-styles"));
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(t("settings-styles"));
+            if ui.button(t("pack-import")).clicked()
+                && let Some(path) = rfd::FileDialog::new()
+                    .add_filter(t("settings-styles"), &["faystyle"])
+                    .pick_file()
+            {
+                match current.defaults.styles.read_style(&path) {
+                    Ok(name) => {
+                        self.select_saved(&current.defaults.styles, &name);
+                        changed = true;
+                    }
+                    Err(err) => self.export_error = Some(err.to_string()),
+                }
+            }
+        });
         ui.weak(t("styles-hint"));
         let names: Vec<_> = (0..BUILTINS.len())
             .map(|i| label(lang, i))
@@ -91,6 +116,7 @@ impl Picker {
         if self.index != old {
             self.confirm = None;
             self.notice = None;
+            self.export_error = None;
             self.wording = Wording::default();
         }
         let custom = self.index >= BUILTINS.len();
@@ -100,7 +126,7 @@ impl Picker {
                 ui.checkbox(group, t(key));
             }
         });
-        if custom && self.groups[2] {
+        if custom && self.groups[2] && !current.defaults.styles.0[name].visuals_only {
             ui.checkbox(&mut self.wording.stream, t("styles-templates"));
         }
         if custom && self.groups[3] && current.defaults.styles.0[name].match_messages.is_some() {
@@ -128,6 +154,18 @@ impl Picker {
                 changed = true;
             }
             if custom {
+                if ui.button(t("art-export")).clicked()
+                    && let Some(path) = rfd::FileDialog::new()
+                        .add_filter(t("settings-styles"), &["faystyle"])
+                        .set_file_name(super::portable::filename(name))
+                        .save_file()
+                {
+                    self.export_error =
+                        super::portable::export(&current.defaults.styles.0[name], &path)
+                            .err()
+                            .map(|error| error.to_string());
+                    self.notice = self.export_error.is_none().then_some("pack-saved");
+                }
                 if self.confirm.as_ref() == Some(name) {
                     if ui.button(t("styles-confirm")).clicked() {
                         current.defaults.styles.0.remove(name);
@@ -135,6 +173,7 @@ impl Picker {
                         self.wording = Wording::default();
                         self.confirm = None;
                         self.notice = None;
+                        self.export_error = None;
                         changed = true;
                     }
                     if ui.button(t("cancel")).clicked() {
@@ -163,18 +202,9 @@ impl Picker {
             {
                 let style = current.capture();
                 if current.defaults.styles.insert(&self.name, style) {
-                    self.index = BUILTINS.len()
-                        + current
-                            .defaults
-                            .styles
-                            .0
-                            .keys()
-                            .take_while(|key| key.as_str() < self.name.trim())
-                            .count();
-                    self.name.clear();
+                    let name = std::mem::take(&mut self.name);
+                    self.select_saved(&current.defaults.styles, name.trim());
                     self.notice = Some("styles-saved");
-                    self.confirm = None;
-                    self.wording = Wording::default();
                     changed = true;
                 } else {
                     self.notice = Some("styles-limit");
@@ -186,6 +216,9 @@ impl Picker {
         });
         if let Some(key) = self.notice {
             ui.weak(t(key));
+        }
+        if let Some(error) = &self.export_error {
+            ui.colored_label(ui.visuals().error_fg_color, error);
         }
         ui.separator();
         changed

@@ -9,6 +9,7 @@ mod accounts;
 mod autosave;
 mod backups;
 mod encrypted;
+mod library;
 mod package;
 mod removal;
 mod transfer;
@@ -62,6 +63,7 @@ pub struct Profiles {
     autosave: autosave::Autosave,
     dialog: Option<Action>,
     transfer: Option<transfer::Dialog>,
+    library: library::Library,
     backups: Option<backups::Dialog>,
     backup_error: Option<String>,
     sample: bool,

@@ -232,3 +232,29 @@ sources-progress-timer = Temporizador (segundos)
 sources-progress-value = Número ou variável
 sources-progress-goal = Meta
 sources-progress-track = Cor de fundo
+
+sources-particles = Partículas
+sources-particles-fireworks = Fogos de artifício
+sources-particles-confetti = Confete
+sources-particles-sparks = Faíscas
+sources-particles-stars = Estrelas cadentes
+sources-particles-density = Densidade (%)
+sources-particles-speed = Velocidade (%)
+sources-particles-gravity = Gravidade (%)
+sources-particles-trail = Comprimento do rastro (%)
+sources-particles-seed = Semente aleatória
+sources-particles-tint = Tonalidade
+
+sources-countdown = Contagem regressiva
+countdown-target = Horário local de destino (YYYY-MM-DD HH:MM:SS)
+countdown-yearly = Repetir anualmente (ignorar o ano)
+countdown-hold = Duração da mensagem anual (s)
+countdown-final-ten = Ampliar os últimos 10 segundos
+countdown-message = Mensagem ao chegar a zero ({ "{year}" } = ano de destino)
+var-countdown-until = Até o Ano-Novo ou uma data personalizada
+var-countdown-days = Dias até o Ano-Novo
+var-countdown-hours = Horas até o Ano-Novo (00–23)
+var-countdown-minutes = Minutos até o Ano-Novo (00–59)
+var-countdown-seconds = Segundos até o Ano-Novo (00–59)
+var-countdown-total = Total de segundos até o Ano-Novo
+var-countdown-year = Novo ano

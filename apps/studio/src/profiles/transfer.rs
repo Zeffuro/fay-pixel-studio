@@ -36,6 +36,8 @@ pub(super) struct Dialog {
     kind: usize,
     scene: String,
     playlist: String,
+    event: usize,
+    pub(super) revision: Option<(String, u32)>,
     protected: bool,
     accounts: bool,
     password: Secret,
@@ -69,6 +71,40 @@ impl Dialog {
         }
     }
 
+    pub(super) fn from_library(
+        name: String,
+        merge: bool,
+        root: &std::path::Path,
+        bytes: &[u8],
+        size: (u32, u32),
+        kind: &str,
+    ) -> Result<Self> {
+        let assets = tempfile::Builder::new().prefix("media-").tempdir_in(root)?;
+        let (doc, scope) = package::decode(bytes, assets.path())?;
+        let valid = match scope {
+            Scope::Backup => false,
+            Scope::Scene(_) => matches!(kind, "scene" | "widget"),
+            Scope::Playlist(_) => kind == "playlist",
+            Scope::Event => kind == "event",
+            Scope::All => kind == "collection",
+        };
+        ensure!(
+            valid && doc.wall()?.size() == size,
+            "Package does not match the catalog"
+        );
+        Ok(Self {
+            name,
+            merge,
+            review: Some(Box::new(Loaded {
+                scope,
+                doc,
+                assets,
+                logins: None,
+            })),
+            ..Default::default()
+        })
+    }
+
     fn scope(&self) -> Scope {
         if self.backup {
             return Scope::Backup;
@@ -76,6 +112,7 @@ impl Dialog {
         match self.kind {
             1 => Scope::Scene(self.scene.clone()),
             2 => Scope::Playlist(self.playlist.clone()),
+            3 => Scope::Event,
             _ => Scope::All,
         }
     }
@@ -103,7 +140,10 @@ impl Dialog {
         self.protected = false;
         self.accounts = false;
         ui.label(t("pack-public"));
-        for (i, key) in ["pack-all", "pack-scene", "pack-list"].iter().enumerate() {
+        for (i, key) in ["pack-all", "pack-scene", "pack-list", "calendar-title"]
+            .iter()
+            .enumerate()
+        {
             ui.radio_value(&mut self.kind, i, t(key));
         }
         match self.kind {
@@ -139,6 +179,17 @@ impl Dialog {
                         }
                     });
                 doc.playlists.contains_key(&self.playlist)
+            }
+            3 => {
+                for (i, event) in doc.schedule.calendar.iter().enumerate() {
+                    let name = match &event.cue.target {
+                        Target::Playlist(key) => key,
+                        Target::Scene(key) => doc.scenes.get(key).map(|s| &s.name).unwrap_or(key),
+                    };
+                    ui.radio_value(&mut self.event, i, format!("{} · {name}", event.at));
+                }
+                ui.weak(t("calendar-import"));
+                self.event < doc.schedule.calendar.len()
             }
             _ => true,
         }
@@ -227,7 +278,16 @@ impl Dialog {
             .as_ref()
             .context("Profiles unavailable")?
             .clone();
-        let doc = editor.doc.clone();
+        let mut doc = editor.doc.clone();
+        if !importing && scope == Scope::Event {
+            doc.schedule.calendar = vec![
+                doc.schedule
+                    .calendar
+                    .get(self.event)
+                    .context("Missing event")?
+                    .clone(),
+            ];
+        }
         let protected = self.protected;
         let password = std::mem::take(&mut self.password);
         self.confirm = Secret::default();
@@ -302,6 +362,9 @@ impl Dialog {
                 .push(std::mem::replace(&mut editor.doc, next));
             editor.future.clear();
             editor.message = editor.lang.t("pack-merged");
+            if scope == Scope::Event {
+                editor.open_calendar();
+            }
         } else {
             editor
                 .profiles
@@ -314,6 +377,12 @@ impl Dialog {
             .map_or(true, |mut it| it.next().is_some())
         {
             let _ = assets.keep();
+        }
+        if let Some(rev) = self.revision.take() {
+            editor
+                .profiles
+                .library
+                .record(editor.profiles.root.as_deref(), rev);
         }
         if let Some(bytes) = logins {
             let mut social = editor.settings.defaults.social.clone();
@@ -371,7 +440,7 @@ impl Editor {
                 Err(err) => dialog.error = format!("{err:#}"),
             }
         }
-        let importing = dialog.path.is_some();
+        let importing = dialog.path.is_some() || dialog.review.is_some();
         let t = |k| self.lang.t(k);
         let mut accept = false;
         let response = egui::Modal::new("profile-transfer".into()).show(ui.ctx(), |ui| {
@@ -437,6 +506,10 @@ impl Editor {
                 match dialog.finish(self, *loaded) {
                     Ok(()) if dialog.restore.is_none() => return true,
                     Ok(()) => {}
+                    Err(err) if dialog.path.is_none() => {
+                        self.message = format!("{err:#}");
+                        return true;
+                    }
                     Err(err) => dialog.error = format!("{err:#}"),
                 }
             } else if let Err(e) = dialog.begin(self) {
@@ -492,7 +565,22 @@ fn merge(current: &Project, mut incoming: Project, scope: &Scope) -> Result<Proj
         .keys()
         .map(|key| (key.clone(), unique(key.clone(), &mut used)))
         .collect();
-    if !matches!(scope, Scope::Scene(_)) {
+    let mut scene_only = matches!(scope, Scope::Scene(_));
+    if *scope == Scope::Event {
+        ensure!(
+            next.schedule.calendar.len() < 128,
+            "Too many calendar events"
+        );
+        let mut event = incoming.schedule.calendar.pop().context("Missing event")?;
+        event.enabled = false;
+        scene_only = matches!(event.cue.target, Target::Scene(_));
+        match &mut event.cue.target {
+            Target::Scene(key) => *key = scenes.get(key).context("Missing scene")?.clone(),
+            Target::Playlist(key) => *key = lists.get(key).context("Missing playlist")?.clone(),
+        }
+        next.schedule.calendar.push(event);
+    }
+    if !scene_only {
         for (old, mut list) in incoming.playlists {
             for item in &mut list.items {
                 let (target, ids) = match &mut item.target {

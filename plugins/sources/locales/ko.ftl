@@ -232,3 +232,29 @@ sources-progress-timer = 타이머(초)
 sources-progress-value = 숫자 또는 변수
 sources-progress-goal = 목표
 sources-progress-track = 배경색
+
+sources-particles = 입자
+sources-particles-fireworks = 불꽃놀이
+sources-particles-confetti = 색종이 조각
+sources-particles-sparks = 불티
+sources-particles-stars = 별똥별
+sources-particles-density = 밀도 (%)
+sources-particles-speed = 속도 (%)
+sources-particles-gravity = 중력 (%)
+sources-particles-trail = 잔상 길이 (%)
+sources-particles-seed = 난수 시드
+sources-particles-tint = 색조
+
+sources-countdown = 카운트다운
+countdown-target = 현지 목표 일시 (YYYY-MM-DD HH:MM:SS)
+countdown-yearly = 매년 반복 (연도 무시)
+countdown-hold = 연례 메시지 표시 시간(초)
+countdown-final-ten = 마지막 10초 확대
+countdown-message = 종료 메시지 ({ "{year}" } = 목표 연도)
+var-countdown-until = 새해 또는 지정 날짜까지
+var-countdown-days = 새해까지 남은 일수
+var-countdown-hours = 새해까지 남은 시간 (00–23)
+var-countdown-minutes = 새해까지 남은 분 (00–59)
+var-countdown-seconds = 새해까지 남은 초 (00–59)
+var-countdown-total = 새해까지 남은 총 초
+var-countdown-year = 다가오는 연도

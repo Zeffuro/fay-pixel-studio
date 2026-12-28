@@ -262,6 +262,9 @@ pub(crate) fn settings(
             }
         } else {
             for field in &descriptor.fields {
+                if descriptor.id == "countdown" && field.key == "hold" && values["yearly"] != true {
+                    continue;
+                }
                 if descriptor.id == "progress" {
                     if field.key == "text" {
                         if values["timer"] == true {

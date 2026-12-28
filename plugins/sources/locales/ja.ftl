@@ -232,3 +232,29 @@ sources-progress-timer = タイマー（秒）
 sources-progress-value = 数値または変数
 sources-progress-goal = 目標
 sources-progress-track = 背景色
+
+sources-particles = パーティクル
+sources-particles-fireworks = 花火
+sources-particles-confetti = 紙吹雪
+sources-particles-sparks = 火花
+sources-particles-stars = 流れ星
+sources-particles-density = 密度 (%)
+sources-particles-speed = 速度 (%)
+sources-particles-gravity = 重力 (%)
+sources-particles-trail = 軌跡の長さ (%)
+sources-particles-seed = 乱数シード
+sources-particles-tint = 色合い
+
+sources-countdown = カウントダウン
+countdown-target = 目標の現地日時 (YYYY-MM-DD HH:MM:SS)
+countdown-yearly = 毎年繰り返す（年を無視）
+countdown-hold = 毎年のメッセージ表示時間（秒）
+countdown-final-ten = 最後の10秒を拡大
+countdown-message = ゼロになったときのメッセージ（{ "{year}" } = 目標の年）
+var-countdown-until = 新年または指定日まで
+var-countdown-days = 新年までの日数
+var-countdown-hours = 新年までの時間（00–23）
+var-countdown-minutes = 新年までの分（00–59）
+var-countdown-seconds = 新年までの秒（00–59）
+var-countdown-total = 新年までの合計秒数
+var-countdown-year = 迎える年

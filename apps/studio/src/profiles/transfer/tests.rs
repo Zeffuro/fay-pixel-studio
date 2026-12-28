@@ -142,3 +142,50 @@ fn encrypted_example_restores_independently_without_replacing_active_profile() -
     assert!(!root.join("2.pixelproject").exists());
     Ok(())
 }
+#[test]
+fn calendar_pack_remaps_only_its_target_and_never_arms_imports() -> Result<()> {
+    for playlist in [false, true] {
+        let mut current = Project::default();
+        let id = current.add_scene(
+            Scene {
+                name: "Sparks".into(),
+                layers: vec![],
+            },
+            10000,
+        );
+        current.schedule.enabled = true;
+        let mut incoming = current.clone();
+        let target = if playlist {
+            Target::Playlist("Main".into())
+        } else {
+            Target::Scene(id)
+        };
+        incoming
+            .schedule
+            .calendar
+            .push(pixel_show::schedule::CalendarEvent {
+                at: "2026-12-31 23:59:50".into(),
+                yearly: true,
+                protect: true,
+                enabled: true,
+                cue: Cue {
+                    target,
+                    duration_ms: 10000,
+                },
+            });
+        let dir = tempfile::tempdir()?;
+        let (doc, kind) = package::decode(&package::encode(&incoming, &Scope::Event)?, dir.path())?;
+        assert!(!doc.schedule.enabled);
+        let next = merge(&current, doc, &kind)?;
+        assert!(next.schedule.enabled);
+        assert_eq!(next.playlists.len(), 1 + usize::from(playlist));
+        let event = &next.schedule.calendar[0];
+        assert!(!event.enabled);
+        assert!(event.yearly && event.protect);
+        let batch = next.compile_rows([&event.cue]);
+        assert_eq!(batch.items[0].target, Target::Scene("scene-2".into()));
+        assert_eq!(next.selected, current.selected);
+        assert_eq!(current.scenes["scene-1"], next.scenes["scene-1"]);
+    }
+    Ok(())
+}

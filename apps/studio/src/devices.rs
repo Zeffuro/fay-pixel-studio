@@ -30,7 +30,7 @@ enum Route {
 }
 
 enum Insert {
-    Schedule(Vec<pixel_show::playback::Interrupt>),
+    Schedule(pixel_show::playback::ScheduleRun),
     Alert(Box<crate::stream::IdleRequest>),
 }
 
@@ -272,6 +272,10 @@ impl Editor {
     }
 
     pub fn connect_insert(&mut self, cues: Vec<pixel_show::playback::Interrupt>) {
+        self.connect_run(cues.into());
+    }
+
+    pub(crate) fn connect_run(&mut self, cues: pixel_show::playback::ScheduleRun) {
         self.devices.pending_insert = Some(Insert::Schedule(cues));
         self.connect_output(None, None, true);
     }
@@ -394,7 +398,7 @@ impl Editor {
                         };
                         let result = match insert {
                             Insert::Schedule(cues) => {
-                                self.player.play_schedule(project, cues, outputs, clips)
+                                self.player.play_run(project, cues, outputs, clips)
                             }
                             Insert::Alert(request) => {
                                 self.player

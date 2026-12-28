@@ -13,6 +13,7 @@ mod catalog;
 use catalog::{Category, Setting};
 mod styles;
 pub(crate) use board::MODES as BOARD_MODES;
+pub(crate) use styles::portable::{gallery_style, review_style};
 mod text;
 mod window;
 pub(crate) use window::Destination;

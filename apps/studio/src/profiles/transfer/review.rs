@@ -17,10 +17,30 @@ impl Loaded {
         } else {
             "template-title"
         }));
+        if self.scope == Scope::Event {
+            for event in &self.doc.schedule.calendar {
+                ui.label(format!("{} · {}", t("schedule-local"), event.at));
+                if event.yearly {
+                    ui.label(t("calendar-repeat"));
+                }
+            }
+            ui.weak(t("calendar-import"));
+        }
         if self.logins.is_some() {
             ui.colored_label(ui.visuals().warn_fg_color, t("pack-restore"));
         }
-        crate::profiles::backups::summary(ui, &editor.lang, &self.doc);
+        let backup = self.scope == Scope::Backup;
+        crate::profiles::backups::summary(ui, &editor.lang, &self.doc, backup);
+        if !backup
+            && let (Ok(pack), Ok(current)) = (self.doc.wall(), editor.doc.wall())
+            && pack.size() != current.size()
+        {
+            let (w, h) = current.size();
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                format!("{} {w}×{h}. {}", t("gallery-fit"), t("gallery-mismatch")),
+            );
+        }
         let registry = &editor.registry;
         let known: BTreeSet<_> = registry.source_ids().chain(["scene"]).collect();
         ui.horizontal_wrapped(|ui| {

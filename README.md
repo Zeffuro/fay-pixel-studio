@@ -2,7 +2,7 @@
 
 Build scenes, draw pixel animations and play timed playlists on a Bluetooth LED matrix or in OBS. Fay Pixel Studio is a Rust desktop editor with a standalone player. It supports Action BK-Light panels and works in preview mode without a display.
 
-[What's new in v0.3.0](docs/releases/v0.3.0.md) · [Getting started](docs/getting-started.md) · [OBS setup](docs/getting-started.md#show-playback-in-obs)
+[What's new in v0.4.0](docs/releases/v0.4.0.md) · [Getting started](docs/getting-started.md) · [Community packs](https://github.com/Zeffuro/fay-pixel-community) · [OBS setup](docs/getting-started.md#show-playback-in-obs)
 
 ![Studio editing a 64 × 16 sunset while Winter Village plays in the output monitor](docs/screenshots/canvas.png)
 
@@ -27,6 +27,8 @@ Use **Profiles → Export package** to [share a scene or playlist or make a priv
 [Getting started](docs/getting-started.md) covers panel setup, schedules, widgets, audio EQ and stream alerts. The [Stream Deck plugin](integrations/stream-deck/README.md) adds scene keys, playback controls and toggles. See [Building release packages](docs/releasing.md) for CI and portable builds.
 
 ## Inside Studio
+
+[Rehearse New Year's Eve](docs/getting-started.md#new-years-eve) in **Actions > Community Library**. The built-in show includes an editable countdown, a midnight greeting and fireworks.
 
 Turn on **Studio Mode** to edit the next scene while the current one plays. Click **Send to output** when you're ready. Organize scenes in folders, reuse them as linked layers and animate them with keyframes.
 

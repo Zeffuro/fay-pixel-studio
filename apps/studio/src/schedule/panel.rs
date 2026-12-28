@@ -11,6 +11,7 @@ mod row;
 enum Page {
     #[default]
     Times,
+    Calendar,
     Rotation,
     Events,
 }
@@ -105,6 +106,12 @@ fn describe(doc: &Project, lang: &I18n, cue: &Cue) -> String {
 }
 
 impl Editor {
+    pub(crate) fn open_calendar(&mut self) {
+        self.scheduler.panel.page = Page::Calendar;
+        self.scheduler.panel.draft = None;
+        self.focus = Some(Tab::Schedule);
+    }
+
     pub(crate) fn open_match_schedule(&mut self) {
         if self.scheduler.panel.draft.is_none() {
             self.scheduler.panel.page = Page::Events;
@@ -134,6 +141,7 @@ impl Editor {
             let p = &mut self.scheduler.panel.page;
             for (page, key) in [
                 (Page::Times, "schedule-times"),
+                (Page::Calendar, "calendar-title"),
                 (Page::Rotation, "schedule-base"),
                 (Page::Events, "schedule-events"),
             ] {
@@ -158,6 +166,9 @@ impl Editor {
         }
         ui.separator();
         let page = self.scheduler.panel.page;
+        if page == Page::Calendar {
+            return self.calendar_ui(ui);
+        }
         let mut start = false;
         let mut cancel = false;
         let schedule = &mut self.doc.schedule;

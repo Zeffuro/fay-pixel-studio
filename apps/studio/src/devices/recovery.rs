@@ -138,6 +138,9 @@ impl Editor {
         if retry.observe(s, Instant::now()) {
             self.player.stop();
         }
+        if !s.playing && s.output_failed && retry.waiting() {
+            self.retry_calendar_preload();
+        }
     }
 
     pub(crate) fn poll_recovery(&mut self) {

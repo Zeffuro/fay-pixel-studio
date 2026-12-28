@@ -5,6 +5,7 @@ use pixel_show::schedule::Batch;
 use pixel_timeline::{Cue, LocalMinute, Scheduler};
 use std::time::{Duration, Instant};
 
+pub(crate) mod calendar;
 mod panel;
 #[cfg(test)]
 mod tests;
@@ -12,6 +13,7 @@ mod tests;
 #[derive(Default)]
 pub struct Runtime {
     fired: Scheduler,
+    calendar: calendar::Calendar,
     check: Option<Instant>,
     waiting: Vec<Cue>,
     error: String,
@@ -88,6 +90,7 @@ impl Editor {
 
     pub fn cancel_inserts(&mut self) {
         self.scheduler.waiting.clear();
+        self.scheduler.calendar.cancel_preloads();
         self.devices.cancel_insert();
         self.player.cancel_schedule();
     }
@@ -128,16 +131,24 @@ impl Editor {
         }
         self.scheduler.armed = self.doc.schedule.enabled;
         if self.doc.schedule.enabled {
-            ctx.request_repaint_after(Duration::from_millis(500));
             let at = Instant::now();
             if self.scheduler.check.is_none_or(|t| at >= t) {
-                self.scheduler.check = Some(at + Duration::from_millis(400));
+                let ms = if self.doc.schedule.calendar.iter().any(|e| e.enabled) {
+                    (1000 - u64::from(Local::now().timestamp_subsec_millis())).min(400)
+                } else {
+                    400
+                };
+                self.scheduler.check = Some(at + Duration::from_millis(ms));
+                self.tick_calendar();
                 if self
                     .scheduler
                     .collect(&self.doc, minute(Local::now().naive_local()))
                 {
                     self.save_schedule_history();
                 }
+            }
+            if let Some(deadline) = self.scheduler.check {
+                ctx.request_repaint_after(deadline.saturating_duration_since(Instant::now()));
             }
             if !self.scheduler.waiting.is_empty() && !self.busy() {
                 let items = std::mem::take(&mut self.scheduler.waiting);

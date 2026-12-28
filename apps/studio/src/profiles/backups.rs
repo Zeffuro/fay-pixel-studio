@@ -259,7 +259,7 @@ impl Dialog {
             self.load(profiles, selected);
         }
         if let Some(doc) = self.preview.as_deref() {
-            summary(ui, lang, doc);
+            summary(ui, lang, doc, true);
             ui.separator();
             ui.label(lang.t("pack-name"));
             ui.add(
@@ -279,7 +279,7 @@ fn date(stamp: i64) -> String {
         .to_string()
 }
 
-pub(super) fn summary(ui: &mut Ui, lang: &I18n, doc: &Project) {
+pub(super) fn summary(ui: &mut Ui, lang: &I18n, doc: &Project, backup: bool) {
     ui.strong(lang.t("preview"));
     let names = doc
         .scene_ids()
@@ -302,6 +302,13 @@ pub(super) fn summary(ui: &mut Ui, lang: &I18n, doc: &Project) {
     ));
     if let Ok(sequence) = doc.sequence() {
         ui.weak(lang.summary(sequence.items().len(), sequence.duration_ms()));
+    }
+    if !backup {
+        if let Ok(wall) = doc.wall() {
+            let (w, h) = wall.size();
+            ui.label(format!("{}  {w}×{h}", lang.t("wall-canvas")));
+        }
+        return;
     }
     let sizes = doc
         .panels

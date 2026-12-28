@@ -40,9 +40,20 @@ pub struct Timed {
     pub enabled: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarEvent {
+    pub at: String,
+    pub yearly: bool,
+    pub protect: bool,
+    pub enabled: bool,
+    pub cue: Cue,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Schedule {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub calendar: Vec<CalendarEvent>,
     pub base: Vec<Cue>,
     pub timed: Vec<Timed>,
     pub repeat: bool,
@@ -60,6 +71,7 @@ impl Schedule {
     pub fn references(&self, scene: &str) -> bool {
         self.base
             .iter()
+            .chain(self.calendar.iter().map(|event| &event.cue))
             .chain(self.timed.iter().map(|r| &r.cue))
             .any(|c| matches!(&c.target, Target::Scene(id) if id == scene))
     }
@@ -67,6 +79,7 @@ impl Schedule {
     pub fn forget_scene(&mut self, scene: &str) {
         let keep = |cue: &Cue| !matches!(&cue.target, Target::Scene(id) if id == scene);
         self.base.retain(keep);
+        self.calendar.retain(|event| keep(&event.cue));
         self.timed.retain(|row| keep(&row.cue));
     }
 

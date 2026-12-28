@@ -1,6 +1,7 @@
+mod preload;
 mod transition;
 use super::Decision;
-use super::{EventOutput, Interrupt, Pending, Resume, SequenceEnd};
+use super::{EventOutput, Pending, Resume, Scheduled, SequenceEnd};
 use crate::playback::{Job, Shared, Snapshot, State, clips::LiveRhythm, collect_status};
 use anyhow::{Context, Result};
 use pixel_core::{Canvas, Registry, Scene};
@@ -9,7 +10,7 @@ use std::time::{Duration, Instant};
 
 enum Showing {
     Timed(Box<Pending>, u64, u64),
-    Scheduled(Arc<Interrupt>),
+    Scheduled(Arc<Scheduled>),
     Live(Arc<Scene>),
 }
 
@@ -21,7 +22,7 @@ fn offset<T>(saved: &Option<(Weak<T>, Duration)>, item: &Arc<T>) -> Duration {
 }
 
 impl State {
-    fn owns_cue(&self, cue: &Arc<Interrupt>) -> bool {
+    fn owns_cue(&self, cue: &Arc<Scheduled>) -> bool {
         self.schedule
             .front()
             .is_some_and(|(next, _)| Arc::ptr_eq(next, cue))
@@ -70,7 +71,8 @@ impl Job {
                     return Ok(recall);
                 }
                 state.expire_events();
-                if let Some(next) = state.next_event() {
+                let protected = state.schedule.front().is_some_and(|(cue, _)| cue.protect);
+                if !protected && let Some(next) = state.next_event() {
                     let source_generation = next.source.load(Ordering::Relaxed);
                     Showing::Timed(Box::new(next), state.event_generation, source_generation)
                 } else if let Some((cue, _)) = state.schedule.front() {
@@ -94,7 +96,8 @@ impl Job {
                                 && p.source.load(Ordering::Relaxed) == *source_generation
                         }
                         Showing::Scheduled(cue) => {
-                            state.owns_cue(cue) && !state.events.iter().any(Pending::ready)
+                            state.owns_cue(cue)
+                                && (cue.protect || !state.events.iter().any(Pending::ready))
                         }
                         Showing::Live(scene) => {
                             state.owns_live(scene)
@@ -103,6 +106,14 @@ impl Job {
                         }
                     }
             };
+            if let Showing::Scheduled(cue) = &showing
+                && let EventOutput::Native(..) = output
+            {
+                self.preload_calendar(registry, shared, snapshot, &mut output, cue, valid)?;
+                if !valid(&shared.state.lock().unwrap()) {
+                    continue;
+                }
+            }
             let (source, duration_ms, slot, position) = match &showing {
                 Showing::Timed(p, ..) => (
                     &p.event.scene,
@@ -118,12 +129,28 @@ impl Job {
                 ),
                 Showing::Live(scene) => (scene.as_ref(), None, None, offset(&live_position, scene)),
             };
+            let clock = match &showing {
+                Showing::Scheduled(cue) => cue.start(),
+                _ => None,
+            };
+            let elapsed_at =
+                |fallback| clock.map_or(fallback, |start| start.elapsed().unwrap_or_default());
+            let position = elapsed_at(position);
+            if duration_ms.is_some_and(|ms| position >= Duration::from_millis(ms)) {
+                if let Showing::Scheduled(cue) = &showing {
+                    let mut state = shared.state.lock().unwrap();
+                    if state.owns_cue(cue) {
+                        state.schedule.pop_front();
+                    }
+                }
+                continue;
+            }
             let start_ms = position.as_millis() as u64;
             let slot = slot.filter(|s| snapshot.event_slots.contains(s));
             let prepared = (|| -> Result<_> {
                 let scene = source.prepare(registry, self.wall.size())?;
                 let program = match &output {
-                    EventOutput::Native(panel, _) if slot.is_none() => {
+                    EventOutput::Native(panel, _) if clock.is_none() && slot.is_none() => {
                         self.wall.panel_program(&scene).filter(|p| {
                             panel.supports_program(p)
                                 && (start_ms == 0
@@ -134,7 +161,8 @@ impl Job {
                 };
                 let text = match &output {
                     EventOutput::Native(panel, _)
-                        if start_ms == 0
+                        if clock.is_none()
+                            && start_ms == 0
                             && slot.is_none()
                             && program.is_none()
                             && panel.supports_text() =>
@@ -151,14 +179,19 @@ impl Job {
                     && program.is_none()
                     && !scene.requires_live_input()
                 {
-                    match duration_ms.map(|ms| ms.saturating_sub(start_ms)) {
-                        Some(ms @ 10..=10_000) => {
-                            crate::sample_temporary(&scene, &self.wall, start_ms, ms)?
+                    if clock.is_some() {
+                        preload::calendar_clip(&scene, &self.wall, start_ms, duration_ms)
+                    } else {
+                        match duration_ms.map(|ms| ms.saturating_sub(start_ms)) {
+                            Some(ms @ 10..=10_000) => {
+                                crate::sample_temporary(&scene, &self.wall, start_ms, ms)?
+                            }
+                            None if let Some(ms @ 10..=10_000) = scene.loop_duration_ms() => {
+                                crate::sample_from(&scene, &self.wall, start_ms, ms)
+                                    .unwrap_or_default()
+                            }
+                            _ => Vec::new(),
                         }
-                        None if let Some(ms @ 10..=10_000) = scene.loop_duration_ms() => {
-                            crate::sample_from(&scene, &self.wall, start_ms, ms).unwrap_or_default()
-                        }
-                        _ => Vec::new(),
                     }
                 } else {
                     Vec::new()
@@ -176,8 +209,17 @@ impl Job {
                         p.record(Decision::Failed);
                     }
                     snapshot.error = Some(format!("{}: {error:#}", source.name));
-                    if let Showing::Scheduled(_) = &showing {
+                    if let Showing::Scheduled(cue) = &showing {
                         state.schedule.pop_front();
+                        if cue.batch.is_some() {
+                            while state
+                                .schedule
+                                .front()
+                                .is_some_and(|(next, _)| next.same_batch(cue))
+                            {
+                                state.schedule.pop_front();
+                            }
+                        }
                     }
                     if let Showing::Live(_) = &showing {
                         if state.standalone {
@@ -213,11 +255,11 @@ impl Job {
                 }
                 let blending = from.is_some();
                 let live = render_live || (blending && matches!(output, EventOutput::Native(..)));
-                let elapsed = if first || blending {
+                let elapsed = elapsed_at(if first || blending {
                     position
                 } else {
                     position + age
-                };
+                });
                 if elapsed >= duration {
                     break;
                 }
@@ -425,7 +467,7 @@ impl Job {
                     p.record(Decision::Started);
                 }
                 first = false;
-                let remaining = duration.saturating_sub(position + start.elapsed());
+                let remaining = duration.saturating_sub(elapsed_at(position + start.elapsed()));
                 let wait = if animated || duration_ms.is_none() || snapshot.scheduled {
                     remaining.min(Duration::from_millis(50))
                 } else if matches!(output, EventOutput::Stream(_))
@@ -449,11 +491,11 @@ impl Job {
                 };
                 drop(shared.wake.wait_timeout(state, wait).unwrap());
             }
-            let elapsed = if first || from.is_some() {
+            let elapsed = elapsed_at(if first || from.is_some() {
                 position
             } else {
                 position + start.elapsed()
-            };
+            });
             if !first && elapsed >= duration && !matches!(showing, Showing::Live(_)) {
                 self.finish_sequence(shared, snapshot, &mut output, &showing)?;
             }
@@ -465,7 +507,9 @@ impl Job {
                     }
                 }
                 Showing::Scheduled(cue) => {
-                    scheduled_position = Some((Arc::downgrade(cue), elapsed))
+                    if cue.batch.is_none() {
+                        scheduled_position = Some((Arc::downgrade(cue), elapsed))
+                    }
                 }
                 Showing::Live(scene) => live_position = Some((Arc::downgrade(scene), elapsed)),
                 Showing::Timed(..) => {}

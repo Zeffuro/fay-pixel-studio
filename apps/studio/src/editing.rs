@@ -29,7 +29,9 @@ pub fn center_square(layer: &mut Layer, (w, h): (u32, u32)) {
 fn category(id: &str) -> &'static str {
     match id {
         "text" | "media" | "solid" | "lamp" | "pixel-art" | "progress" => "add-basic",
-        "matrix" | "rainbow" | "fire" | "pulse" | "heart" | "alarm" | "goal" => "add-effects",
+        "particles" | "matrix" | "rainbow" | "fire" | "pulse" | "heart" | "alarm" | "goal" => {
+            "add-effects"
+        }
         _ if id.starts_with("panel-") => "add-native",
         _ => "add-live",
     }

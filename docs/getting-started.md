@@ -4,6 +4,10 @@ A Rust desktop editor and standalone player for pixel displays. This first versi
 
 ## Run
 
+For a portable installation, download the [Studio release](https://github.com/Zeffuro/fay-pixel-studio/releases) for your system. On Windows, extract the full `windows-msvc.zip` archive to a writable folder and open `fay-pixel-studio.exe`. The Stream Deck installer is optional. Continue with [First launch](#first-launch).
+
+### Build from source
+
 Use stable Rust with the platform's native build tools. Windows builds use the MSVC toolchain and Windows SDK. On Linux, install pkg-config, D-Bus and ALSA development headers and an OpenGL-capable desktop. On X11, install the xkbcommon X11 runtime (`libxkbcommon-x11-0` on Ubuntu). Bluetooth output also needs a working system Bluetooth service and permission to use it.
 
 ```sh
@@ -163,6 +167,27 @@ On supported desktops, closing the window keeps the app running. Open Studio aga
 - **Inspector → Keyframes** animates position, rotation, opacity and color. Positions and angles are offsets from the layer transform. Opacity scales the base opacity.
 - **Playlist → Transition** applies a fade, wipe or pixel dissolve during the incoming cue. It uses the previous cue’s final image and keeps the total duration unchanged. Transitions use rendered playback and apply to timed playlists. Manual switches and copied schedule or alert sequences still cut.
 - **Add layer → Progress bar** accepts a number or a numeric variable. Try `{donation.total}` for the session total in the selected currency or `{football.home_score}` for a match. Set a target, choose the fill direction and optionally hide the track. Timer mode measures seconds from the start of the cue.
+
+## New Year's Eve
+
+1. Open **Actions > Community Library** and choose **New Year's Eve** under **Included with Studio**. Expand **Customize** to set the greeting, countdown color and fireworks duration. **Rehearse midnight** starts 15 seconds before the change of year and leaves the panel alone.
+2. Choose **Review and import…** and **Add to current profile**. If that option is unavailable, import as a new profile and open it from **Profiles**. This gives you editable scenes and playlists. The calendar event arrives switched off.
+3. Start your usual playlist with **Play on displays** and check that the physical panel is playing. A preview-only session keeps the show in preview. Choose **Test on display** in the Library for a short rehearsal.
+4. In **Schedule > Calendar**, check the December 31 start time, **Repeat yearly** and whether to hold new alerts. Enable the event and **Enable schedule**. Keep Studio open and leave the computer awake. Studio uses the computer's local clock.
+
+The show starts at 23:00. The countdown changes at 23:55 and 23:59, then fills the display for the last ten seconds. At midnight the new year appears over fireworks. After 15 seconds your greeting scrolls over confetti. The finale runs from 00:01 to 00:15 by default, then Studio returns to the previous playback. Starting late skips ahead to the current part of the show.
+
+For a hardware rehearsal, start playback on your display, then choose **Test on display** in the Library. This temporarily takes over the panel for the last 15 seconds of the countdown, the midnight reveal and one sample of the finale. It skips the greeting and returns to playback without importing a pack or enabling the schedule.
+
+**Panel loops for the finale** is on by default for 64×16 and 32×32. It turns the fireworks playlist into three short animations. With automatic panel memory enabled, Studio preloads them into spare managed slots at the start of the show. It reuses matching clips and keeps the current playlist and alert slots intact. **Test on display** waits for its sample loop to load before starting the countdown.
+
+If you join late or run out of slots, Studio can still send a temporary loop or use live frames. The countdown, midnight reveal and greeting run live. Turn off panel loops before importing if you prefer live particles throughout.
+
+For a different occasion, add a **Countdown** layer with a local target time or put `{countdown.until:2027-01-01 00:00:00}` in a text layer. Add **Particles** for fireworks, confetti, snow, sparks or falling stars. Schedule the scene or a playlist under **Calendar**. To share the timing with the artwork, select the event when exporting a creation.
+
+**Check for new packs** loads the [community catalog](https://github.com/Zeffuro/fay-pixel-community) on request. **My display** filters downloads by canvas size. A mismatched layout can crop text or stretch artwork. Styles work across sizes. The included collection works offline.
+
+Shared creations carry canvas dimensions and layout. Adding one to your profile keeps your own Bluetooth connection, brightness and panel memory permissions. A new profile starts with a virtual display. Connect it to your hardware under **Displays**. Only enable automatic memory if Studio may overwrite the selected slots. For the smoothest finale, leave room for three loops beyond any reserved slots.
 
 ## Schedule
 
@@ -328,7 +353,7 @@ Automatic backups are on by default. When a managed profile changes, Studio keep
 
 Choose **Profiles → Export package…** and save a `.faypack` file.
 
-- **Share creations** exports one scene, a playlist including its nested playlists, or all scenes and playlists. Studio packs the referenced media and removes display connections, schedule rules, linked text files and the separate sprite library. File-based text uses its literal fallback. Check titles, text, variables and the original media, including metadata, before sharing. System fonts must be installed separately.
+- **Share creations** exports one scene, a playlist including its nested playlists, a calendar event or all scenes and playlists. Only a calendar event includes its timing, and it arrives disabled. Studio packs the referenced media and removes display connections, other schedule rules, linked text files and the separate sprite library. File-based text uses its literal fallback. Check titles, text, variables and the original media, including metadata, before sharing. System fonts must be installed separately.
 - **Personal backup** includes the current profile, its display configuration, schedule, drawing library, media and linked text files. Finish or save any open drawing first. Workspace preferences, match archives and other profiles stay separate.
 - **Encrypt this backup with a password** protects the entire file. Enter a unique passphrase of at least 12 characters twice and store it separately. Only an encrypted personal backup can include remembered accounts. That option covers Studio’s saved streaming and counter accounts on this computer, across profiles. Treat the file as private. Studio cannot recover a lost password.
 

@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 mod picker;
+pub(super) mod portable;
 #[cfg(test)]
 mod tests;
 pub(super) use picker::Picker;
@@ -28,6 +29,8 @@ struct Message {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Style {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    visuals_only: bool,
     text: Fields,
     widgets: BTreeMap<String, Fields>,
     opacity: BTreeMap<String, u8>,
@@ -178,7 +181,7 @@ impl Current<'_> {
                     rule.lettering = fields(text, &values);
                     rule.lettering.remove("speed");
                     rule.lettering.remove("color");
-                    if wording.stream {
+                    if wording.stream && !style.visuals_only {
                         rule.template = msg.template.clone();
                     }
                 });
@@ -215,6 +218,10 @@ impl Current<'_> {
 impl Style {
     fn recolor(&mut self, index: usize) {
         let (_, color, accent) = BUILTINS[index];
+        self.apply_palette(color, accent);
+    }
+
+    fn apply_palette(&mut self, color: [u8; 3], accent: [u8; 3]) {
         for map in std::iter::once(&mut self.text)
             .chain(self.widgets.values_mut())
             .chain(self.social.iter_mut())

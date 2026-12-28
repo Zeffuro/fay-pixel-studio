@@ -233,3 +233,29 @@ sources-progress-timer = Timer (seconden)
 sources-progress-value = Getal of variabele
 sources-progress-goal = Doel
 sources-progress-track = Achtergrondkleur
+
+sources-particles = Deeltjes
+sources-particles-fireworks = Vuurwerk
+sources-particles-confetti = Confetti
+sources-particles-sparks = Vonken
+sources-particles-stars = Vallende sterren
+sources-particles-density = Dichtheid (%)
+sources-particles-speed = Snelheid (%)
+sources-particles-gravity = Zwaartekracht (%)
+sources-particles-trail = Spoorlengte (%)
+sources-particles-seed = Startwaarde
+sources-particles-tint = Kleurtint
+
+sources-countdown = Aftellen
+countdown-target = Lokale eindtijd (YYYY-MM-DD HH:MM:SS)
+countdown-yearly = Jaarlijks herhalen (jaar negeren)
+countdown-hold = Duur van jaarlijks bericht (s)
+countdown-final-ten = Laatste 10 seconden vergroten
+countdown-message = Bericht bij nul ({ "{year}" } = doeljaar)
+var-countdown-until = Tot nieuwjaar of een eigen datum
+var-countdown-days = Dagen tot nieuwjaar
+var-countdown-hours = Uren tot nieuwjaar (00–23)
+var-countdown-minutes = Minuten tot nieuwjaar (00–59)
+var-countdown-seconds = Seconden tot nieuwjaar (00–59)
+var-countdown-total = Totaal aantal seconden tot nieuwjaar
+var-countdown-year = Nieuwe jaar

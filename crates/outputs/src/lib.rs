@@ -84,6 +84,15 @@ pub trait ClipOutput: Output {
         Err("Display does not support stored playlists".into())
     }
 
+    fn managed_slots(&self) -> u8 {
+        0
+    }
+
+    /// Return (clip index, slot) writes for later lookup by play_timed_clip.
+    fn preload_plan(&self, _clips: &[Vec<(WireFrame, u16)>], _reserved: &[u8]) -> Vec<(usize, u8)> {
+        Vec::new()
+    }
+
     fn store_clip(&mut self, _slot: u8, _frames: &[(WireFrame, u16)]) -> Result<(), String> {
         Err("Display does not support stored playlists".into())
     }

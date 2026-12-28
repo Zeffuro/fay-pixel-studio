@@ -25,10 +25,12 @@ pub enum Tab {
     Broadcast,
     OutputInspector,
     Preflight,
+    Library,
 }
 
 impl Tab {
-    const TOOLS: [Self; 4] = [
+    const TOOLS: [Self; 5] = [
+        Self::Library,
         Self::Assets,
         Self::Broadcast,
         Self::OutputInspector,
@@ -54,6 +56,7 @@ impl Tab {
             Self::Broadcast => "obs-title",
             Self::OutputInspector => "output-inspector",
             Self::Preflight => "preflight-title",
+            Self::Library => "gallery-title",
             Self::Football => "football",
             Self::Stream => "stream-title",
             Self::Widgets => "board-title",
@@ -304,6 +307,7 @@ impl TabViewer for Editor {
                             Tab::Schedule => self.schedule_ui(ui),
                             Tab::OutputInspector => self.output_inspector_ui(ui),
                             Tab::Preflight => self.preflight_ui(ui),
+                            Tab::Library => self.library_ui(ui),
                             Tab::Broadcast => {
                                 let size = self.doc.wall().map(|w| w.size()).unwrap_or((64, 16));
                                 if let Some(enabled) = self.broadcast.ui(

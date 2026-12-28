@@ -16,6 +16,7 @@ fn delete_playlist(doc: &mut Project, name: &str, expected: &Playlist) -> anyhow
         list.items.retain(keep);
     }
     next.schedule.base.retain(keep);
+    next.schedule.calendar.retain(|event| keep(&event.cue));
     if next.schedule.base.is_empty() && !doc.schedule.base.is_empty() {
         next.schedule.startup = false;
     }
@@ -77,6 +78,14 @@ impl Editor {
                     .base
                     .iter()
                     .filter(|cue| points_to(cue, name))
+                    .count(),
+            ),
+            (
+                "calendar-title",
+                schedule
+                    .calendar
+                    .iter()
+                    .filter(|row| points_to(&row.cue, name))
                     .count(),
             ),
             (

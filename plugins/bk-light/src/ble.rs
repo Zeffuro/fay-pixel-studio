@@ -502,6 +502,28 @@ impl pixel_outputs::ClipOutput for Display {
             .map_err(|e| format!("{e:#}"))
     }
 
+    fn managed_slots(&self) -> u8 {
+        self.session
+            .memory
+            .as_ref()
+            .map_or(0, crate::memory::Memory::capacity)
+    }
+
+    fn preload_plan(&self, clips: &[Vec<(WireFrame, u16)>], reserved: &[u8]) -> Vec<(usize, u8)> {
+        let Some(bank) = &self.session.memory else {
+            return vec![];
+        };
+        let keys = clips
+            .iter()
+            .map(|frames| {
+                crate::animation::encode(frames)
+                    .ok()
+                    .map(|clip| crate::memory::Fingerprint::of(&clip))
+            })
+            .collect::<Option<Vec<_>>>();
+        keys.map_or_else(Vec::new, |keys| bank.preload_plan(&keys, reserved))
+    }
+
     fn store_clip(&mut self, slot: u8, frames: &[(WireFrame, u16)]) -> Result<(), String> {
         self.rt
             .block_on(self.session.store_clip(slot, frames))

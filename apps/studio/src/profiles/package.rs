@@ -33,6 +33,7 @@ pub(super) enum Scope {
     All,
     Scene(String),
     Playlist(String),
+    Event,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -67,6 +68,25 @@ fn retain_scenes(doc: &mut Project, mut pending: Vec<String>) -> Result<()> {
 fn select(doc: &mut Project, scope: &Scope) -> Result<()> {
     match scope {
         Scope::Backup => return Ok(()),
+        Scope::Event => {
+            ensure!(
+                doc.schedule.calendar.len() == 1,
+                "Expected a single calendar event"
+            );
+            let mut event = doc.schedule.calendar.remove(0);
+            ensure!(
+                crate::schedule::calendar::parse(&event.at).is_some(),
+                "Invalid event time"
+            );
+            let content = match &event.cue.target {
+                Target::Scene(id) => Scope::Scene(id.clone()),
+                Target::Playlist(id) => Scope::Playlist(id.clone()),
+            };
+            select(doc, &content)?;
+            event.enabled = false;
+            doc.schedule.calendar.push(event);
+            return Ok(());
+        }
         Scope::All => {}
         Scope::Scene(id) => {
             ensure!(doc.scenes.contains_key(id), "Missing scene");

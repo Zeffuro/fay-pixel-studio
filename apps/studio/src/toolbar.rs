@@ -360,7 +360,11 @@ impl Editor {
                     .on_hover_text(self.lang.t("program-hint"));
             } else if s.native_text && !s.uploading {
                 ui.colored_label(crate::theme::accent(ui), self.lang.t("native-playing"));
-            } else if s.event.is_some() && !s.live_scene && !s.uploading {
+            } else if s.event.is_some()
+                && !s.live_scene
+                && !s.uploading
+                && s.recalled_slot.is_none()
+            {
                 ui.colored_label(crate::theme::accent(ui), self.lang.t("live-alert"));
             } else if s.uploading && s.slot_count > 0 && !s.slots_confirmed {
                 ui.spinner();

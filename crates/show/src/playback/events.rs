@@ -9,6 +9,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
+mod calendar;
+pub(super) use calendar::Scheduled;
+pub use calendar::{CalendarStatus, ScheduleRun};
+
 const CAPACITY: usize = 8;
 const MAX_AGE: Duration = Duration::from_secs(30);
 pub const MAX_REPORT_CARDS: usize = 128;
@@ -343,8 +347,18 @@ impl Playback {
         outputs: Vec<Box<dyn Output>>,
         clips: Option<Box<dyn ClipOutput>>,
     ) -> Result<()> {
+        self.play_run(project, cues.into(), outputs, clips)
+    }
+
+    pub fn play_run(
+        &self,
+        project: Project,
+        cues: ScheduleRun,
+        outputs: Vec<Box<dyn Output>>,
+        clips: Option<Box<dyn ClipOutput>>,
+    ) -> Result<()> {
         anyhow::ensure!(
-            valid_schedule(&cues),
+            valid_schedule(&cues.cues),
             "Invalid schedule length or cue duration"
         );
         anyhow::ensure!(
@@ -364,21 +378,35 @@ impl Playback {
         cues: Vec<Interrupt>,
         end: SequenceEnd,
     ) -> bool {
-        if !valid_schedule(&cues) {
+        self.schedule_run(playback_id, cues.into(), end)
+    }
+
+    pub fn schedule_run(&self, playback_id: u64, cues: ScheduleRun, end: SequenceEnd) -> bool {
+        if !valid_schedule(&cues.cues) {
             return false;
         }
         let mut state = self.shared.state.lock().unwrap();
         if !state.can_schedule(playback_id)
             || (state.standalone && state.live.is_none() && state.schedule.is_empty())
-            || state.schedule.len() + cues.len() > MAX_SCHEDULE
+            || state.schedule.len() + cues.cues.len() > MAX_SCHEDULE
         {
             return false;
         }
-        state.schedule.extend(
-            cues.into_iter()
-                .map(|cue| (Arc::new(cue), SequenceEnd::Direct)),
-        );
-        state.schedule.back_mut().unwrap().1 = end;
+        let calendar = cues.calendar.is_some();
+        let mut queue = cues.queue();
+        queue.back_mut().unwrap().1 = end;
+        if calendar {
+            let index = state
+                .schedule
+                .iter()
+                .position(|(c, _)| c.batch.is_none())
+                .unwrap_or(state.schedule.len());
+            let mut tail = state.schedule.split_off(index);
+            state.schedule.append(&mut queue);
+            state.schedule.append(&mut tail);
+        } else {
+            state.schedule.append(&mut queue);
+        }
         self.shared.wake.notify_one();
         true
     }

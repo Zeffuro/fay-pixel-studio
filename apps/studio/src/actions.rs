@@ -40,7 +40,7 @@ impl Editor {
     }
 
     pub(crate) fn output_tools(&mut self, ui: &mut Ui) {
-        for tab in [Tab::OutputInspector, Tab::Preflight] {
+        for tab in [Tab::OutputInspector, Tab::Preflight, Tab::Library] {
             if ui.button(self.lang.t(tab.key())).clicked() {
                 self.open_tool(tab);
                 ui.close();
