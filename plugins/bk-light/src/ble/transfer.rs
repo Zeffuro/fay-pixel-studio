@@ -21,6 +21,9 @@ pub use progress::{SlotProgress, UploadState};
 pub(super) trait Channel {
     fn step(&self, kind: Kind, slot: u8) -> usize;
     fn native_step(&self) -> Option<usize>;
+    fn needs_distinct_slot_files(&self) -> bool {
+        false
+    }
     fn supports_transitions(&self) -> bool {
         self.native_step().is_some()
     }
@@ -83,9 +86,13 @@ pub(super) trait Channel {
     }
 }
 
-pub(super) fn prepare_slot(slot: u8, frames: &[(WireFrame, u16)]) -> Result<Upload> {
+pub(super) fn prepare_slot(
+    slot: u8,
+    frames: &[(WireFrame, u16)],
+    stamp: Option<u32>,
+) -> Result<(Upload, Option<Vec<u8>>)> {
     ensure!((1..=10).contains(&slot), ProtocolError::InvalidSlot);
-    encode(frames)
+    crate::animation::encode_saved(frames, stamp)
 }
 
 fn transfer_budget(windows: &[Vec<u8>], chunk: usize) -> Duration {
@@ -144,7 +151,11 @@ impl<T: Channel> Session<T> {
 
     pub(super) async fn store_clip(&mut self, slot: u8, frames: &[(WireFrame, u16)]) -> Result<()> {
         ensure!(self.mode != Mode::Failed, "Reconnect the panel");
-        let clip = prepare_slot(slot, frames)?;
+        let stamp = self.link.needs_distinct_slot_files().then(|| {
+            use std::hash::{BuildHasher, RandomState};
+            RandomState::new().hash_one(slot) as u32
+        });
+        let (clip, wire) = prepare_slot(slot, frames, stamp)?;
         let index = usize::from(slot - 1);
         if self.saved[index]
             .as_ref()
@@ -156,7 +167,9 @@ impl<T: Channel> Session<T> {
         if let Some(memory) = &mut self.memory {
             memory.writing(slot, None)?;
         }
-        let result = self.upload(clip.kind, &clip.data, slot).await;
+        let result = self
+            .upload(clip.kind, wire.as_deref().unwrap_or(&clip.data), slot)
+            .await;
         self.progress.clear();
         result?;
         if let Some(memory) = &mut self.memory {
@@ -378,6 +391,7 @@ mod tests {
 
     mod native;
     mod once;
+    mod saved;
     mod transition;
 
     type Note = [u8; 5];
@@ -390,6 +404,7 @@ mod tests {
 
     #[derive(Default)]
     struct Panel {
+        distinct: bool,
         step: Option<usize>,
         fail_at: Option<usize>,
         writes: Vec<Vec<u8>>,
@@ -398,6 +413,10 @@ mod tests {
     }
 
     impl Channel for Panel {
+        fn needs_distinct_slot_files(&self) -> bool {
+            self.distinct
+        }
+
         fn native_step(&self) -> Option<usize> {
             self.step
         }
@@ -458,7 +477,10 @@ mod tests {
             let mut f = frame(0);
             f.0.pixels[3] = [125, 0, 0];
             f.0.pixels[4] = [0, 126, 0];
-            assert_eq!(prepare_slot(1, std::slice::from_ref(&f))?.data[25], 3);
+            assert_eq!(
+                prepare_slot(1, std::slice::from_ref(&f), None)?.0.data[25],
+                3
+            );
             session.play_clip(&[f]).await?;
             assert_eq!(session.link.writes[1][15 + 25], 2);
             Ok(())
@@ -651,7 +673,7 @@ mod tests {
         runtime().unwrap().block_on(async {
             let mut session = panel([]);
             for slot in [0, 11, LIVE_SLOT, 255] {
-                assert!(prepare_slot(slot, &[frame(1)]).is_err());
+                assert!(prepare_slot(slot, &[frame(1)], None).is_err());
                 assert!(session.store_clip(slot, &[frame(1)]).await.is_err());
                 assert!(session.play_slots(&[slot]).await.is_err());
             }
@@ -665,7 +687,7 @@ mod tests {
                 }
             }
             assert!(
-                prepare_slot(10, &frames)
+                prepare_slot(10, &frames, None)
                     .err()
                     .unwrap()
                     .to_string()

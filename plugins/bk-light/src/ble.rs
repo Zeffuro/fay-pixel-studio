@@ -215,6 +215,10 @@ impl Link {
 }
 
 impl Channel for Link {
+    fn needs_distinct_slot_files(&self) -> bool {
+        self.info.action_14_2()
+    }
+
     fn supports_transitions(&self) -> bool {
         self.transfer == Transfer::Auto && self.native_step().is_some()
     }
@@ -516,7 +520,7 @@ impl pixel_outputs::ClipOutput for Display {
     }
 
     fn validate_slot(&self, slot: u8, frames: &[(WireFrame, u16)]) -> Result<(), String> {
-        prepare_slot(slot, frames)
+        prepare_slot(slot, frames, None)
             .map(|_| ())
             .map_err(|e| format!("{e:#}"))
     }

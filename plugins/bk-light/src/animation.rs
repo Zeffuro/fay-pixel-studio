@@ -9,6 +9,39 @@ pub struct Upload {
     pub data: Vec<u8>,
 }
 
+pub(crate) fn encode_saved(
+    frames: &[(WireFrame, u16)],
+    stamp: Option<u32>,
+) -> Result<(Upload, Option<Vec<u8>>)> {
+    let Some(stamp) = stamp else {
+        return Ok((encode(frames)?, None));
+    };
+    let mut controls = Vec::new();
+    let clip = encode_clip(frames, false, |offset| controls.push(offset))?;
+    if clip.kind != Kind::Gif || clip.data.len() <= crate::act1025::WINDOW {
+        return Ok((clip, None));
+    }
+
+    // Firmware 14.02 may report completion after block one for a repeated file.
+    // Vary only the unused transparent index of opaque frames, keeping the cache key stable.
+    let mut wire = clip.data.clone();
+    let bits = (wire[10] & 7) + 1;
+    let mask = 255 >> (8 - bits);
+    let mut tag = stamp.max(1);
+    for start in controls {
+        let [0x21, 0xf9, 4, flags, _, _, index, 0] = &mut wire[start..start + 8] else {
+            anyhow::bail!("Unexpected GIF control block")
+        };
+        ensure!(*flags & 1 == 0, "Expected opaque GIF frames");
+        *index = tag as u8 & mask;
+        tag >>= bits;
+        if tag == 0 {
+            break;
+        }
+    }
+    Ok((clip, Some(wire)))
+}
+
 // A PNG carries no hold time. Two equal GIF frames keep the requested delay.
 pub fn timed_still(frame: &WireFrame, ticks: u16) -> Option<[(WireFrame, u16); 2]> {
     (ticks >= 2).then(|| {
@@ -20,7 +53,7 @@ pub fn timed_still(frame: &WireFrame, ticks: u16) -> Option<[(WireFrame, u16); 2
 }
 
 pub fn encode(frames: &[(WireFrame, u16)]) -> Result<Upload> {
-    encode_clip(frames, false)
+    encode_clip(frames, false, |_| {})
 }
 
 pub fn encode_once(frames: &[(WireFrame, u16)]) -> Result<Upload> {
@@ -28,10 +61,14 @@ pub fn encode_once(frames: &[(WireFrame, u16)]) -> Result<Upload> {
         frames.len() >= 2,
         "A one-shot sequence requires multiple frames"
     );
-    encode_clip(frames, true)
+    encode_clip(frames, true, |_| {})
 }
 
-fn encode_clip(frames: &[(WireFrame, u16)], once: bool) -> Result<Upload> {
+fn encode_clip(
+    frames: &[(WireFrame, u16)],
+    once: bool,
+    mut frame_start: impl FnMut(usize),
+) -> Result<Upload> {
     let Some((first, _)) = frames.first() else {
         anyhow::bail!("Empty animation")
     };
@@ -93,6 +130,7 @@ fn encode_clip(frames: &[(WireFrame, u16)], once: bool) -> Result<Upload> {
         };
         // The panel expects opaque full frames sharing the global palette.
         let indices: Vec<_> = frame.pixels.iter().map(|p| ids[p]).collect();
+        frame_start(encoder.get_ref().len());
         encoder.write_frame(&Frame {
             width,
             height,
