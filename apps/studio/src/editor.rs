@@ -1,6 +1,8 @@
 mod composition;
+pub(crate) mod copies;
 mod playlists;
 pub(crate) mod reorder;
+pub(crate) mod templates;
 use crate::editing::Dialog;
 use crate::{Editor, Pending, Tab, artwork::Action, inspector};
 use eframe::egui::{self, RichText, Ui, ViewportCommand};
@@ -262,6 +264,7 @@ impl Editor {
         self.devices.cancel();
         self.stream.reset_output();
         self.imported_from = imported;
+        self.profiles.reset_submission();
         self.profiles.managed = managed;
         self.preview.clear();
         self.broadcast.reset_automation();
@@ -284,196 +287,6 @@ impl Editor {
         }
         self.message.clear();
         ui.ctx().request_repaint();
-    }
-
-    pub fn playlist_ui(&mut self, ui: &mut Ui) {
-        let mut selected = self.doc.selected.clone();
-        ui.horizontal(|ui| {
-            egui::ComboBox::from_id_salt("show-list")
-                .selected_text(&selected)
-                .width((ui.available_width() - 70.).max(60.))
-                .truncate()
-                .show_ui(ui, |ui| {
-                    for key in self.doc.playlists.keys() {
-                        ui.selectable_value(&mut selected, key.clone(), key);
-                    }
-                });
-            if ui
-                .button("+")
-                .on_hover_text(self.lang.t("add-list"))
-                .clicked()
-            {
-                self.edit_dialog(Dialog::Playlist(None));
-            }
-            if Action::Remove.button(ui, 25., !self.connecting(), &self.lang.t("delete-list")) {
-                self.edit_dialog(Dialog::DeletePlaylist(
-                    self.doc.selected.clone(),
-                    self.doc.playlist().clone(),
-                ));
-            }
-        });
-        if selected != self.doc.selected {
-            self.doc.selected = selected;
-            self.select(0);
-        }
-        ui.horizontal_wrapped(|ui| {
-            let list = self.doc.playlist_mut();
-            ui.checkbox(&mut list.looped, self.lang.t("repeat"));
-            ui.add(
-                egui::DragValue::new(&mut list.limit_ms)
-                    .range(0..=3600000)
-                    .speed(100)
-                    .suffix(" ms"),
-            )
-            .on_hover_text(self.lang.t("limit"));
-            if self.doc.playlists.len() > 1 {
-                ui.menu_button(self.lang.t("nest"), |ui| {
-                    for key in self.doc.playlists.keys().cloned().collect::<Vec<_>>() {
-                        if key != self.doc.selected && ui.button(&key).clicked() {
-                            self.doc.playlist_mut().items.push(Cue {
-                                target: Target::Playlist(key),
-                                duration_ms: self.settings.defaults.cue_ms,
-                            });
-                            if let Err(e) = self.doc.sequence() {
-                                self.doc.playlist_mut().items.pop();
-                                self.message = e.to_string();
-                            } else {
-                                self.select(self.doc.playlist().items.len() - 1)
-                            }
-                            ui.close();
-                        }
-                    }
-                });
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(
-                    !self.doc.playlist().items.is_empty(),
-                    egui::Button::new(self.lang.t("rehearse")),
-                )
-                .on_hover_text(self.lang.t("rehearse-hint"))
-                .clicked()
-            {
-                self.rehearse(None);
-            }
-            self.playlist_actions(ui);
-        });
-        composition::transition(ui, &self.lang, &mut self.doc.playlist_mut().transition);
-        ui.separator();
-        egui::ScrollArea::vertical()
-            .id_salt("playlist-rows")
-            .min_scrolled_height(64.)
-            .show(ui, |ui| self.playlist_rows(ui));
-    }
-
-    fn playlist_rows(&mut self, ui: &mut Ui) {
-        ui.spacing_mut().item_spacing.y = 2.;
-        let mut selection = None;
-        let mut context = None;
-        let mut preview = None;
-        for (i, cue) in self.doc.playlist().items.iter().enumerate() {
-            let name = match &cue.target {
-                Target::Scene(id) => self
-                    .doc
-                    .scenes
-                    .get(id)
-                    .filter(|s| !s.name.trim().is_empty())
-                    .map_or_else(|| id.clone(), |s| s.name.clone()),
-                Target::Playlist(key) => format!("[{}] {key}", self.lang.t("playlist")),
-            };
-            let held = matches!(&cue.target, Target::Scene(id) if self.held.scene_id() == Some(id.as_str()));
-            let text = format!("{:02}    {}", i + 1, name);
-            let mut label = RichText::new(text);
-            if held
-                || (self.snapshot.playing
-                    && !self.held.active()
-                    && i == self.snapshot.index
-                    && self.running.matches_row(&self.doc, i))
-            {
-                label = label.color(crate::theme::accent(ui))
-            }
-            let selected = self.library_scene.is_none() && self.cue == i;
-            let tag = match &cue.target {
-                Target::Scene(id) => self.delivery_tag(id, Some(cue.duration_ms)),
-                _ => String::new(),
-            };
-            let row = crate::scenes::scene_row(
-                ui,
-                (&self.doc.selected, i),
-                selected,
-                label,
-                held,
-                tag,
-                egui::Sense::click(),
-            );
-            row.context_menu(|ui| {
-                ui.strong(&name);
-                if ui.button(self.lang.t("rehearse-cue")).clicked() {
-                    preview = Some(i);
-                    ui.close();
-                }
-                for (key, op) in [("duplicate", Action::Copy), ("remove", Action::Remove)] {
-                    if ui.button(self.lang.t(key)).clicked() {
-                        context = Some(op);
-                        selection = Some(i);
-                        ui.close();
-                    }
-                }
-            });
-            if row.clicked() {
-                selection = Some(i);
-            }
-            if held {
-                row.on_hover_text(self.lang.t("scene-held"));
-            }
-        }
-        if let Some(i) = preview {
-            self.rehearse(Some(i));
-        }
-        if let Some(i) = selection {
-            if context.is_none() {
-                self.pick_scene(|editor| editor.select(i));
-            } else {
-                self.select(i);
-            }
-        }
-        let count = self.doc.playlist().items.len();
-        if count == 0 {
-            ui.weak(self.lang.t("empty"));
-        } else if self.library_scene.is_none()
-            && self.cue < count
-            && let Some(op) = self.order_buttons(ui, self.cue, count).or(context)
-        {
-            let i = self.cue;
-            let index = match op {
-                Action::Up => {
-                    self.doc.playlist_mut().items.swap(i, i - 1);
-                    i - 1
-                }
-                Action::Down => {
-                    self.doc.playlist_mut().items.swap(i, i + 1);
-                    i + 1
-                }
-                Action::Copy => {
-                    let mut cue = self.doc.playlist().items[i].clone();
-                    if let Target::Scene(id) = &cue.target
-                        && let Some(s) = self.doc.scenes.get(id).cloned()
-                    {
-                        cue.target = Target::Scene(self.doc.insert_scene(s));
-                    }
-                    self.doc.playlist_mut().items.insert(i + 1, cue);
-                    i + 1
-                }
-                Action::Remove => {
-                    self.doc.playlist_mut().items.remove(i);
-                    i
-                }
-            };
-            self.select(index);
-        }
-        ui.separator();
-        self.scene_creation(ui, false);
     }
 
     fn order_buttons(&self, ui: &mut Ui, index: usize, len: usize) -> Option<Action> {
@@ -615,6 +428,7 @@ impl Editor {
             });
         }
         let Some(id) = self.scene_id().map(String::from) else {
+            self.nested_playlist_link(ui);
             return;
         };
         if self.library_scene.is_none()
@@ -635,8 +449,8 @@ impl Editor {
                 Err(e) => self.message = format!("{e:#}"),
             }
         }
-        if self.library_scene.is_some() {
-            self.scene_references(ui, &id);
+        if self.scene_references(ui, &id) {
+            return;
         }
         if let Some(child) = self.doc.scenes[&id]
             .layers

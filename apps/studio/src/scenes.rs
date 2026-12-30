@@ -1,4 +1,4 @@
-use crate::{Editor, Tab, toolbar::Icon};
+use crate::{Editor, toolbar::Icon};
 use eframe::egui::{self, RichText, Ui};
 use pixel_core::Scene;
 use pixel_show::Project;
@@ -32,7 +32,7 @@ pub fn scene_row(
             .vline(r.left(), r.y_range(), (2., crate::theme::accent(ui)));
     }
     if selected {
-        let last = ui.make_persistent_id("selected-row");
+        let last = egui::Id::new("selected-scene-row");
         let key = egui::Id::new(key);
         if ui.data(|data| data.get_temp::<egui::Id>(last)) != Some(key) {
             ui.data_mut(|data| data.insert_temp(last, key));
@@ -74,28 +74,36 @@ pub fn preview_cue(
     }
 }
 
-fn append_reference(doc: &mut Project, id: &str, duration_ms: u64) -> anyhow::Result<()> {
+pub(crate) fn append_reference(
+    doc: &mut Project,
+    id: &str,
+    duration_ms: u64,
+) -> anyhow::Result<()> {
     anyhow::ensure!(doc.scenes.contains_key(id), "Missing scene {id}");
     doc.playlist_mut().items.push(Cue {
         target: Target::Scene(id.to_owned()),
         duration_ms,
     });
-    for key in doc.playlists.keys() {
-        if let Err(error) = pixel_timeline::compile(&doc.playlists, key) {
-            doc.playlist_mut().items.pop();
-            return Err(error.into());
-        }
+    if let Err(error) = doc.validate() {
+        doc.playlist_mut().items.pop();
+        return Err(error);
     }
     Ok(())
 }
 
+fn occurrences<'a>(doc: &'a Project, name: &str, id: &'a str) -> impl Iterator<Item = usize> + 'a {
+    doc.playlists[name]
+        .items
+        .iter()
+        .enumerate()
+        .filter_map(move |(i, cue)| (direct_scene(cue) == Some(id)).then_some(i))
+}
+
 pub(crate) fn references<'a>(doc: &'a Project, id: &'a str) -> impl Iterator<Item = &'a str> {
-    doc.playlists.iter().filter_map(move |(key, list)| {
-        list.items
-            .iter()
-            .any(|cue| direct_scene(cue) == Some(id))
-            .then_some(key.as_str())
-    })
+    doc.playlists
+        .keys()
+        .map(String::as_str)
+        .filter(move |key| occurrences(doc, key, id).next().is_some())
 }
 
 fn removable(doc: &Project, id: &str, held: Option<&str>) -> bool {
@@ -233,6 +241,7 @@ impl Editor {
                 };
                 self.import_media(paths, target);
             }
+            self.templates_menu(ui, library);
             if library && self.scene_id().is_some() {
                 self.scene_actions(ui);
                 if Icon::Delete
@@ -247,17 +256,64 @@ impl Editor {
         });
     }
 
-    pub fn scene_references(&self, ui: &mut Ui, id: &str) {
+    pub fn scene_references(&mut self, ui: &mut Ui, id: &str) -> bool {
         let names = references(&self.doc, id).collect::<Vec<_>>();
+        let library = self.library_scene.is_some();
         if names.is_empty() {
-            ui.weak(self.lang.t("scene-unused"));
-        } else {
-            ui.weak(format!("{} ({})", self.lang.t("scene-linked"), names.len()))
-                .on_hover_text(names.join("\n"));
+            if library {
+                ui.weak(self.lang.t("scene-unused"));
+            }
+            return false;
         }
+        if !library && names.len() == 1 && occurrences(&self.doc, names[0], id).nth(1).is_none() {
+            return false;
+        }
+        let mut selected = None;
+        let mut detach = false;
+        egui::ComboBox::from_id_salt(("scene-links", id))
+            .selected_text(format!("{} ({})", self.lang.t("scene-linked"), names.len()))
+            .width(ui.available_width())
+            .truncate()
+            .show_ui(ui, |ui| {
+                if !library {
+                    if ui
+                        .button(self.lang.t("copy-unlink"))
+                        .on_hover_text(self.lang.t("copy-separate"))
+                        .clicked()
+                    {
+                        detach = true;
+                        ui.close();
+                    }
+                    ui.separator();
+                }
+                for name in names {
+                    for i in occurrences(&self.doc, name, id) {
+                        let current = !library && name == self.doc.selected && self.cue == i;
+                        if ui
+                            .selectable_label(current, format!("{:02}    {name}", i + 1))
+                            .clicked()
+                        {
+                            selected = Some((name.to_owned(), i));
+                            ui.close();
+                        }
+                    }
+                }
+            });
+        if let Some((name, index)) = selected {
+            self.doc.selected = name;
+            self.library_scene = None;
+            self.cue = index;
+            ui.data_mut(|data| data.remove::<egui::Id>(egui::Id::new("selected-scene-row")));
+            self.focus = Some(crate::Tab::Playlist);
+            return true;
+        }
+        if detach {
+            self.make_independent(self.cue);
+        }
+        detach
     }
 
-    fn playlist_targets(&self, ui: &mut Ui) -> Option<String> {
+    pub(crate) fn playlist_targets(&self, ui: &mut Ui) -> Option<String> {
         for key in self.doc.playlists.keys() {
             if ui
                 .selectable_label(*key == self.doc.selected, key)
@@ -275,32 +331,20 @@ impl Editor {
         None
     }
 
-    pub fn append_to(&mut self, id: &str, name: String) {
-        if name.is_empty() {
-            self.edit_dialog(crate::editing::Dialog::Playlist(Some(id.into())));
-            return;
-        }
-        if !self.doc.playlists.contains_key(&name) {
-            return;
-        }
-        let previous = std::mem::replace(&mut self.doc.selected, name);
-        let duration = self
+    fn append_to(&mut self, id: &str, destination: (String, bool)) {
+        let duration_ms = self
             .doc
             .scenes
             .get(id)
             .and_then(crate::video::library_duration)
             .unwrap_or(self.settings.defaults.cue_ms);
-        match append_reference(&mut self.doc, id, duration) {
-            Ok(()) => {
-                self.select(self.doc.playlist().items.len() - 1);
-                self.focus = Some(Tab::Playlist);
-                self.message.clear();
-            }
-            Err(error) => {
-                self.doc.selected = previous;
-                self.message = error.to_string();
-            }
-        }
+        self.send_cue(
+            Cue {
+                target: Target::Scene(id.into()),
+                duration_ms,
+            },
+            destination,
+        );
     }
 
     pub fn scenes_ui(&mut self, ui: &mut Ui) {
@@ -317,7 +361,7 @@ impl Editor {
             if let Some(name) = egui::Popup::menu(&menu)
                 .show(|ui| {
                     ui.strong(&self.doc.scenes[&id].name);
-                    self.playlist_targets(ui)
+                    self.destination_menu(ui)
                 })
                 .and_then(|result| result.inner)
             {
@@ -340,6 +384,8 @@ impl Editor {
             let mut append = None;
             let mut delete = None;
             let mut rename = None;
+            let mut template = None;
+            let mut mark = None;
             let current = self.scene_id();
             ui.spacing_mut().item_spacing.y = 3.;
             let all = self.doc.scene_ids();
@@ -390,11 +436,21 @@ impl Editor {
                         ));
                         ui.close();
                     }
-                    Icon::AddToList.menu(ui, self.lang.t("scene-add-to-playlist"), |ui| {
-                        if let Some(target) = self.playlist_targets(ui) {
-                            append = Some((id.to_owned(), target));
-                        }
-                    });
+                    let mut marked = self.doc.scene_library.templates.contains(id);
+                    if ui
+                        .checkbox(&mut marked, self.lang.t("scene-template-mark"))
+                        .changed()
+                    {
+                        mark = Some((id.to_owned(), marked));
+                        ui.close();
+                    }
+                    if ui.button(self.lang.t("scene-template-create")).clicked() {
+                        template = Some(id.to_owned());
+                        ui.close();
+                    }
+                    if let Some(destination) = self.destination_menu(ui) {
+                        append = Some((id.to_owned(), destination));
+                    }
                     ui.separator();
                     if self.delete_scene_button(ui) {
                         delete = Some(id.to_owned());
@@ -415,7 +471,11 @@ impl Editor {
                 self.doc.scene_order = reorder::replace_visible(&all, &ids, order);
                 return;
             }
-            if let Some(dialog) = rename {
+            if let Some((id, marked)) = mark {
+                self.mark_template(id, marked);
+            } else if let Some(id) = template {
+                self.start_template(&id, true);
+            } else if let Some(dialog) = rename {
                 self.edit_dialog(dialog);
             } else if let Some(id) = delete {
                 self.request_scene_deletion(&id);
@@ -484,6 +544,10 @@ mod tests {
         assert_eq!(matching_cue(&doc, &second, 3), 2);
         assert_eq!(matching_cue(&doc, "removed", usize::MAX), 3);
         assert_eq!(references(&doc, &first).collect::<Vec<_>>(), ["Main"]);
+        assert_eq!(
+            occurrences(&doc, "Main", &first).collect::<Vec<_>>(),
+            [1, 3]
+        );
         doc.selected = first.clone();
         assert!(!removable(&doc, &first, None));
         doc.playlists.get_mut("Main").unwrap().items.truncate(1);

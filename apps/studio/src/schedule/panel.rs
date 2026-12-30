@@ -51,7 +51,7 @@ const DAYS: [(Days, &str); 10] = [
     (Days::On(Weekday::Sunday), "schedule-sun"),
 ];
 
-fn day_key(days: Days) -> &'static str {
+pub(super) fn day_key(days: Days) -> &'static str {
     DAYS.iter().find(|(d, _)| *d == days).unwrap().1
 }
 
@@ -86,7 +86,7 @@ pub(super) fn upcoming(
     None
 }
 
-fn name<'a>(doc: &'a Project, target: &'a Target) -> &'a str {
+pub(super) fn name<'a>(doc: &'a Project, target: &'a Target) -> &'a str {
     match target {
         Target::Playlist(key) => key,
         Target::Scene(id) => doc.scenes.get(id).map_or(id.as_str(), |s| s.name.as_str()),
@@ -107,9 +107,17 @@ fn describe(doc: &Project, lang: &I18n, cue: &Cue) -> String {
 
 impl Editor {
     pub(crate) fn open_calendar(&mut self) {
+        if let Some(i) = self.doc.schedule.calendar.len().checked_sub(1) {
+            self.scheduler.browser.select(&self.doc, i);
+        }
         self.scheduler.panel.page = Page::Calendar;
         self.scheduler.panel.draft = None;
         self.focus = Some(Tab::Schedule);
+    }
+
+    pub(super) fn edit_timed_row(&mut self, i: usize) {
+        self.scheduler.panel.page = Page::Times;
+        self.change_row(Change::Edit(i), true);
     }
 
     pub(crate) fn open_match_schedule(&mut self) {

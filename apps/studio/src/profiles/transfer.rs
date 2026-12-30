@@ -2,6 +2,7 @@ use super::{
     accounts, encrypted,
     package::{self, Scope},
 };
+use crate::editor::copies::unique;
 use crate::{Editor, Project, i18n::I18n};
 use anyhow::{Context, Result, ensure};
 use eframe::egui::{self, Ui};
@@ -406,6 +407,7 @@ impl Editor {
             .transfer
             .as_ref()
             .is_some_and(|d| d.job.is_some() || d.restore.is_some())
+            || self.profiles.exporting_submission()
     }
 
     pub(super) fn package_dialog(&mut self, ui: &mut Ui) -> bool {
@@ -541,6 +543,9 @@ fn merge(current: &Project, mut incoming: Project, scope: &Scope) -> Result<Proj
         let mut scene = incoming.scenes.remove(&old).context("Scene missing")?;
         scene.name = unique(scene.name, &mut used);
         let id = next.insert_scene(scene);
+        if incoming.scene_library.templates.contains(&old) {
+            next.scene_library.templates.insert(id.clone());
+        }
         if incoming.scene_library.favorites.contains(&old) {
             next.scene_library.favorites.insert(id.clone());
         }
@@ -597,14 +602,4 @@ fn merge(current: &Project, mut incoming: Project, scope: &Scope) -> Result<Proj
     }
     next.validate()?;
     Ok(next)
-}
-
-fn unique(base: String, used: &mut HashSet<String>) -> String {
-    if used.insert(base.clone()) {
-        return base;
-    }
-    (2..)
-        .map(|i| format!("{base} ({i})"))
-        .find(|s| used.insert(s.clone()))
-        .unwrap()
 }

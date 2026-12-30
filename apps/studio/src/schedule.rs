@@ -5,8 +5,10 @@ use pixel_show::schedule::Batch;
 use pixel_timeline::{Cue, LocalMinute, Scheduler};
 use std::time::{Duration, Instant};
 
+mod browser;
 pub(crate) mod calendar;
 mod panel;
+pub(crate) mod planner;
 #[cfg(test)]
 mod tests;
 
@@ -14,6 +16,7 @@ mod tests;
 pub struct Runtime {
     fired: Scheduler,
     calendar: calendar::Calendar,
+    browser: browser::Browser,
     check: Option<Instant>,
     waiting: Vec<Cue>,
     error: String,

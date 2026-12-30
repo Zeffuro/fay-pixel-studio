@@ -59,6 +59,7 @@ fn retain_scenes(doc: &mut Project, mut pending: Vec<String>) -> Result<()> {
     doc.scenes.retain(|key, _| keep.contains(key));
     let library = &mut doc.scene_library;
     library.favorites.retain(|id| keep.contains(id));
+    library.templates.retain(|id| keep.contains(id));
     library.assignments.retain(|id, _| keep.contains(id));
     let used: HashSet<_> = library.assignments.values().collect();
     library.folders.retain(|name| used.contains(name));

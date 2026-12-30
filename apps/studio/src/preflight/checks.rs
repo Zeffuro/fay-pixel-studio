@@ -1,4 +1,5 @@
 use super::{Checks, Issue, Place, Project, Scene, Tab, Target};
+use crate::schedule::planner::{Row, calendar_conflicts};
 use pixel_timeline::{Cue, Weekday, compile};
 use std::{
     collections::{HashMap, HashSet},
@@ -229,6 +230,24 @@ impl Checks {
             }
         }
         self.overlaps(doc, events);
+        if schedule.enabled {
+            for (i, other, at) in calendar_conflicts(doc, chrono::Local::now(), duration) {
+                let (topic, j) = match other {
+                    Row::Event(j) => ("calendar-title", j),
+                    Row::Timed(j) => ("calendar-timed", j),
+                };
+                let pair = format!(
+                    "{} · #{} {} / #{} {}",
+                    at.format("%Y-%m-%d %H:%M:%S"),
+                    i + 1,
+                    target_name(doc, &schedule.calendar[i].cue.target),
+                    j + 1,
+                    target_name(doc, &other.cue(doc).target),
+                );
+                self.issues
+                    .push(Place::new(Tab::Schedule, topic, pair).issue("calendar-overlap"));
+            }
+        }
     }
 
     fn overlaps(&mut self, doc: &Project, mut events: Vec<(u64, usize, u64)>) {
@@ -313,4 +332,55 @@ fn local_file(raw: &str, text: bool) -> bool {
                 (1..=64 * 1024 * 1024).contains(&m.len())
             }
     })
+}
+
+#[test]
+fn calendar_preflight_reports_dated_yearly_and_timed_overlaps_only_when_armed() {
+    use pixel_show::schedule::{CalendarEvent, Timed};
+    use pixel_timeline::Days;
+    let mut doc = Project::default();
+    let id = doc.add_scene(
+        Scene {
+            name: "Intro".into(),
+            layers: vec![],
+        },
+        60_001,
+    );
+    let at = |date: &str, yearly| CalendarEvent {
+        at: date.into(),
+        yearly,
+        protect: true,
+        enabled: true,
+        cue: Cue {
+            target: Target::Playlist("Main".into()),
+            duration_ms: 0,
+        },
+    };
+    doc.schedule.calendar = vec![
+        at("2051-01-01 00:00:00", false),
+        at("2025-12-31 23:59:00", true),
+    ];
+    doc.schedule.timed.push(Timed {
+        minute: 1439,
+        days: Days::EveryDay,
+        enabled: true,
+        cue: Cue {
+            target: Target::Scene(id),
+            duration_ms: 60_001,
+        },
+    });
+    let count = |doc: &Project| {
+        Checks::default()
+            .run(doc)
+            .into_iter()
+            .filter(|issue| issue.reason == "calendar-overlap")
+            .count()
+    };
+    assert_eq!(count(&doc), 0);
+    doc.schedule.enabled = true;
+    assert_eq!(count(&doc), 3);
+    doc.schedule.calendar[1].enabled = false;
+    assert_eq!(count(&doc), 1);
+    doc.schedule.timed[0].cue.duration_ms = 60_000;
+    assert_eq!(count(&doc), 0);
 }

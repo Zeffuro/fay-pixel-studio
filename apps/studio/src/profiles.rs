@@ -438,6 +438,7 @@ impl Editor {
                 self.saved = self.doc.clone();
                 self.message.clear();
                 if action == Action::Copy {
+                    p.reset_submission();
                     self.broadcast.reset_automation();
                     self.save_schedule_history();
                 }

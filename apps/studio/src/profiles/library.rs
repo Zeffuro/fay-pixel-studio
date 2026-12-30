@@ -12,6 +12,7 @@ use std::{
 
 mod catalog;
 mod celebration;
+mod publish;
 mod rehearsal;
 #[cfg(test)]
 mod tests;
@@ -42,6 +43,7 @@ pub(super) struct Library {
     style: Option<(String, Vec<u8>)>,
     versions: Option<BTreeMap<String, u32>>,
     style_revision: Option<(String, u32)>,
+    publisher: Option<publish::Wizard>,
 }
 
 struct Preview {
@@ -251,6 +253,12 @@ impl Library {
     }
 
     fn show(&mut self, ui: &mut Ui, editor: &mut Editor) -> Result<()> {
+        if let Some(wizard) = &mut self.publisher {
+            if wizard.show(ui, editor, &self.remote) {
+                self.publisher = None;
+            }
+            return Ok(());
+        }
         let t = |k| editor.lang.t(k);
         let wall = editor.doc.wall()?.size();
         let size = if wall.0 <= 256 && wall.1 <= 256 {
@@ -269,6 +277,8 @@ impl Library {
             }
             if self.task.is_some() {
                 ui.spinner();
+            } else if ui.button(t("publish-open")).clicked() {
+                self.publisher = Some(publish::Wizard::new(editor));
             }
         });
         if !self.status.is_empty() {
@@ -546,12 +556,7 @@ impl Library {
             }
         } else {
             let entry = &self.remote[i - BUILTINS.len()];
-            let frame = &entry.frames[(ui.input(|s| s.time) * 4.) as usize % entry.frames.len()];
-            let rgb: Vec<_> = frame
-                .iter()
-                .map(|v| [(*v >> 16) as u8, (*v >> 8) as u8, *v as u8])
-                .collect();
-            display(ui, &mut editor.preview.leds, size, &rgb);
+            entry.display(ui, &mut editor.preview.leds);
             ui.label(format!("{} · v{}", entry.tags, entry.revision));
             if self
                 .versions
@@ -587,6 +592,19 @@ impl Library {
             }
         }
         Ok(())
+    }
+}
+
+impl super::Profiles {
+    pub(crate) fn reset_submission(&mut self) {
+        self.library.publisher = None;
+    }
+
+    pub(super) fn exporting_submission(&self) -> bool {
+        self.library
+            .publisher
+            .as_ref()
+            .is_some_and(publish::Wizard::exporting)
     }
 }
 

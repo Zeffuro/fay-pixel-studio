@@ -4,7 +4,8 @@ use pixel_core::Layer;
 use pixel_timeline::Playlist;
 
 pub enum Dialog {
-    Playlist(Option<String>),
+    Template(Box<crate::editor::templates::Template>),
+    Playlist(Option<crate::editor::copies::Content>),
     DeletePlaylist(String, Playlist),
     Source(String),
     Rename(String, usize, Layer),
@@ -235,48 +236,19 @@ impl Editor {
         {
             self.layer_command(&id, self.layer, op);
         }
-        let Some(dialog) = self.dialog.take() else {
+        let Some(mut dialog) = self.dialog.take() else {
             return;
         };
         let mut close = false;
         let mut source = None;
         let modal = egui::Modal::new("editor-dialog".into()).show(ui.ctx(), |ui| {
             ui.set_width(310.);
-            match &dialog {
-                Dialog::Playlist(scene) => {
-                    ui.heading(self.lang.t("add-list"));
-                    let field = ui.add(
-                        egui::TextEdit::singleline(&mut self.filter)
-                            .desired_width(f32::INFINITY)
-                            .hint_text(self.lang.t("list-name")),
-                    );
-                    if self.focus_filter {
-                        field.request_focus();
-                        self.focus_filter = false;
-                    }
-                    let name = self.filter.trim().to_owned();
-                    let valid = !name.is_empty() && !self.doc.playlists.contains_key(&name);
-                    if !name.is_empty() && !valid {
-                        ui.weak(self.lang.t("list-exists"));
-                    }
-                    if ui
-                        .add_enabled(valid, egui::Button::new(self.lang.t("add-list")))
-                        .clicked()
-                        || (valid
-                            && field.lost_focus()
-                            && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-                    {
-                        self.doc.playlists.insert(name.clone(), Playlist::default());
-                        if let Some(id) = scene {
-                            self.append_to(id, name);
-                        } else {
-                            self.doc.selected = name;
-                            self.select(0);
-                            self.focus = Some(Tab::Playlist);
-                        }
-                        close = true;
-                    }
+            match &mut dialog {
+                Dialog::Template(draft) => {
+                    close = self.template_dialog(ui, draft);
+                    return;
                 }
+                Dialog::Playlist(content) => close = self.new_playlist_dialog(ui, content.as_mut()),
                 Dialog::Source(_) => source = self.source_picker(ui),
                 Dialog::RenameScene(id, original) => {
                     ui.heading(self.lang.t("scene-rename"));

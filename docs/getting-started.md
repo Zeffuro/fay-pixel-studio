@@ -116,7 +116,26 @@ Under **Display mode**, choose **Manual scenes** to keep one scene on screen. Cl
 
 Turn on **Studio Mode** in the toolbar to edit the next scene while the current output continues in the corner monitor. Select a scene or use the scene arrows, edit it and click **Send to output**. The selected scene takes over until you return to the playlist or send another scene. Timed cues, events and explicit external controls stay active.
 
-Use the **Cut** menu beside **Send to output** to choose an immediate cut, fade, wipe or dissolve. Set the duration for animated transitions. Studio blends the current frame into the new scene on a manual send. A stopped output starts immediately.
+Use the **Cut** menu beside **Send to output** to choose an immediate cut, fade, directional wipe, slide or pixel dissolve. Set the duration for animated transitions. Studio blends the current frame into the new scene on a manual send. A stopped output starts immediately.
+
+### Reuse a scene or playlist
+
+In **Playlist**, drag a row to change its position. Each row is a cue with its own duration. Right-click a cue or a scene to choose a destination.
+
+| What you want | What to choose |
+| --- | --- |
+| Keep one scene in sync across playlists | **Add to playlist**. Edits to the scene appear everywhere it’s used. |
+| Change a scene for another playlist | **Copy to playlist**. You get a separate scene with its own layers. |
+| Change just one occurrence of a scene | **Make independent**. The copy replaces that cue in place and keeps its duration. |
+| Start with a whole playlist | **Duplicate playlist** beside the playlist name. Check **Make independent copies** to copy the scenes and nested playlists too. |
+
+Copies still use the same media files. To find every direct use of a scene, select it in **Scenes** and open **Linked playlists** in the Inspector. Choose a cue number to jump to that exact occurrence. For a nested playlist, select its row and choose **Edit playlist** in the Inspector.
+
+Select a scene, open **Templates** and check **Use as template**. You can also mark it from its right-click menu. Choose a template, name your copy and customize its text, images and colors. Check **Add to playlist** to choose a destination and cue duration. Leave it unchecked to save the copy in **Scenes** only.
+
+The new scene and its nested scenes are independent. Image files stay linked. Live data and linked text files are omitted from the template preview.
+
+### Organize scenes and layers
 
 Star scenes for quick access. Use **Folders** to create a folder, then right-click a scene and choose **Move to folder**. Search and favorites work together with the folder filter. Removing a folder keeps its scenes. Reordering filtered results keeps hidden scenes in their previous positions.
 
@@ -169,7 +188,7 @@ On supported desktops, closing the window keeps the app running. Open Studio aga
 - **Actions → Asset browser** finds media used by this project and drawings saved in its Pixel library. Mark favorites, preview animations and insert a copy as a layer or a new scene. Refresh after replacing a linked file.
 - **Layers → Linked scene** embeds another scene. Edits to the original appear in every parent. Remove links before deleting that scene.
 - **Inspector → Keyframes** animates position, rotation, opacity and color. Positions and angles are offsets from the layer transform. Opacity scales the base opacity.
-- **Playlist → Transition** applies a fade, wipe or pixel dissolve during the incoming cue. It uses the previous cue’s final image and keeps the total duration unchanged. Transitions use rendered playback and apply to timed playlists. Manual switches and copied schedule or alert sequences still cut.
+- **Playlist → Transition** applies a fade, wipe, slide or pixel dissolve during the incoming cue. For slides and wipes, the arrow shows the direction of motion. It uses the previous cue’s final image and keeps the total duration unchanged. Animated transitions use rendered playback. Choose **Cut** to keep eligible cues in panel memory. Studio Mode has a separate transition control.
 - **Add layer → Progress bar** accepts a number or a numeric variable. Try `{donation.total}` for the session total in the selected currency or `{football.home_score}` for a match. Set a target, choose the fill direction and optionally hide the track. Timer mode measures seconds from the start of the cue.
 
 ## New Year's Eve
@@ -193,7 +212,17 @@ For a different occasion, add a **Countdown** layer with a local target time or 
 
 Shared creations carry canvas dimensions and layout. Adding one to your profile keeps your own Bluetooth connection, brightness and panel memory permissions. A new profile starts with a virtual display. Connect it to your hardware under **Displays**. Only enable automatic memory if Studio may overwrite the selected slots. For the smoothest finale, leave room for three loops beyond any reserved slots.
 
+### Share with the community
+
+1. Open **Actions → Community Library → Prepare a submission**. Choose a scene, playlist or calendar event and select **Generate preview and review**.
+2. Check the names, text, media and event date for private information. The preview only shows a sample. Edit the catalog name, ID and tags, then confirm you can share the content under the MIT license.
+3. Choose **Export to a new folder** and select a parent folder. Studio creates a new subfolder with the pack and `entry.json`. Nothing is uploaded. Test the pack in a fresh profile before following the [contribution guide](https://github.com/Zeffuro/fay-pixel-community/blob/main/CONTRIBUTING.md).
+
 ## Schedule
+
+Use **Schedule → Calendar** to see a month at a time. Underlined days have entries. Select a day to see the events and timed inserts, then select an entry to edit it. Orange warns about overlapping times. **Actions → Preflight** also checks for upcoming conflicts.
+
+Choose **Add event** on the day you want. Set the local date and time, pick a playlist or scene, and set the duration for a scene. New or edited events are drafts. Check **Enable this event** and **Enable schedule**, then keep Studio open. **Schedule off** means the event is enabled but automatic playback is off.
 
 For a daily clock, open **Schedule > Timed inserts**, add a row, choose **Scene**, then select your clock, time and duration. Save the row and check **Enable schedule**. Studio uses local time and must stay open. It can run in the tray.
 

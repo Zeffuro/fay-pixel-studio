@@ -2,7 +2,7 @@
 
 Build scenes, draw pixel animations and play timed playlists on a Bluetooth LED matrix or in OBS. Fay Pixel Studio is a Rust desktop editor with a standalone player. It supports Action BK-Light panels and works in preview mode without a display.
 
-[What's new in v0.4.1](docs/releases/v0.4.1.md) · [Getting started](docs/getting-started.md) · [Community packs](https://github.com/Zeffuro/fay-pixel-community) · [OBS setup](docs/getting-started.md#show-playback-in-obs)
+[What's new in v0.5.0](docs/releases/v0.5.0.md) · [Getting started](docs/getting-started.md) · [Community packs](https://github.com/Zeffuro/fay-pixel-community) · [OBS setup](docs/getting-started.md#show-playback-in-obs)
 
 ![Studio editing a 64 × 16 sunset while Winter Village plays in the output monitor](docs/screenshots/canvas.png)
 
@@ -16,7 +16,7 @@ To build from source, install [Rust and the native build tools](docs/getting-sta
 cargo run --locked --release
 ```
 
-On first launch, choose **Explore without a display** and **Start with the North Pole example**. Add a few standalone scenes, pick the plugin tabs you want and finish setup. Click **Preview list** to watch [North Pole](projects/north-pole/north-pole.json) while you edit another scene. Right-click the corner preview to move it to the top bar.
+On first launch, choose **Explore without a display** and **Start with the North Pole example**. Add a few standalone scenes, pick the plugin tabs you want and finish setup. Click **Preview playlist** to watch [North Pole](projects/north-pole/north-pole.json) while you edit another scene. Right-click the corner preview to move it to the top bar.
 
 ![Setup with Audio EQ, Clock and the North Pole example selected](docs/screenshots/setup.png)
 
@@ -27,6 +27,8 @@ Use **Profiles → Export package** to [share a scene or playlist or make a priv
 [Getting started](docs/getting-started.md) covers panel setup, schedules, widgets, audio EQ and stream alerts. The [Stream Deck plugin](integrations/stream-deck/README.md) adds scene keys, playback controls and toggles. See [Building release packages](docs/releasing.md) for CI and portable builds.
 
 ## Inside Studio
+
+[Build a show](docs/getting-started.md#schedule) with reusable scene templates, linked or independent playlists and a calendar of events. You can [prepare a community pack](docs/getting-started.md#share-with-the-community) with a preview and submit it for review.
 
 [Rehearse New Year's Eve](docs/getting-started.md#new-years-eve) in **Actions > Community Library**. The built-in show includes an editable countdown, a midnight greeting and fireworks.
 

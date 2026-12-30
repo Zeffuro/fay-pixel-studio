@@ -68,11 +68,15 @@ impl Schedule {
         self == &Self::default()
     }
 
-    pub fn references(&self, scene: &str) -> bool {
+    pub fn cues(&self) -> impl Iterator<Item = &Cue> {
         self.base
             .iter()
             .chain(self.calendar.iter().map(|event| &event.cue))
             .chain(self.timed.iter().map(|r| &r.cue))
+    }
+
+    pub fn references(&self, scene: &str) -> bool {
+        self.cues()
             .any(|c| matches!(&c.target, Target::Scene(id) if id == scene))
     }
 

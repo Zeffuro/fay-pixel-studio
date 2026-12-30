@@ -396,7 +396,7 @@ fn text_section(key: &str) -> &'static str {
     }
 }
 
-fn text_visible(values: &Value, key: &str) -> bool {
+pub(crate) fn text_visible(values: &Value, key: &str) -> bool {
     match key {
         "pattern" => values["format"] == "custom",
         "language" => !matches!(values["format"].as_str(), None | Some("time" | "date")),

@@ -1,12 +1,14 @@
 use crate::{Editor, Project, Tab};
 use chrono::{DateTime, Datelike, Local, NaiveDateTime, TimeZone};
-use eframe::egui::{self, Ui};
+use eframe::egui::Ui;
 use pixel_show::{
     playback::{CalendarStatus, ScheduleRun, SequenceEnd},
     schedule::{Batch, CalendarEvent},
 };
 use pixel_timeline::{Cue, Target};
 use std::sync::Arc;
+
+mod form;
 
 pub(crate) const FORMAT: &str = "%Y-%m-%d %H:%M:%S";
 
@@ -192,128 +194,22 @@ impl Editor {
 
     pub(super) fn calendar_ui(&mut self, ui: &mut Ui) {
         let t = |k| self.lang.t(k);
-        let rows = &mut self.doc.schedule.calendar;
+        let browser = &mut self.scheduler.browser;
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut self.doc.schedule.enabled, t("schedule-enabled"));
-            if ui
-                .add_enabled(rows.len() < 128, egui::Button::new(t("schedule-add")))
-                .clicked()
-            {
-                rows.push(CalendarEvent {
-                    at: (Local::now() + chrono::Duration::minutes(5))
-                        .format("%Y-%m-%d %H:%M:00")
-                        .to_string(),
-                    enabled: false,
-                    yearly: false,
-                    protect: true,
-                    cue: Cue {
-                        target: Target::Playlist(self.doc.selected.clone()),
-                        duration_ms: 8000,
-                    },
-                });
-            }
             if ui.button(t("gallery-title")).clicked() {
                 self.focus = Some(Tab::Library);
             }
         });
-        ui.weak(t("calendar-help"));
+        ui.weak(t("calendar-guide"));
         if !self.scheduler.error.is_empty() {
             ui.colored_label(ui.visuals().error_fg_color, &self.scheduler.error);
         }
-        let mut remove = None;
-        for (i, event) in rows.iter_mut().enumerate() {
-            ui.push_id(i, |ui| {
-                ui.separator();
-                ui.horizontal_wrapped(|ui| {
-                    let before = event.at.clone();
-                    ui.label(t("schedule-local"));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut event.at)
-                            .desired_width(159.)
-                            .hint_text("YYYY-MM-DD HH:MM:SS"),
-                    );
-                    let valid = parse(&event.at).is_some();
-                    if event.at != before {
-                        event.enabled = false;
-                    }
-                    if ui
-                        .checkbox(&mut event.yearly, t("calendar-repeat"))
-                        .changed()
-                    {
-                        event.enabled = false;
-                    }
-                    ui.checkbox(&mut event.protect, t("calendar-protect"));
-                    if !valid {
-                        event.enabled = false;
-                        ui.colored_label(ui.visuals().error_fg_color, "YYYY-MM-DD HH:MM:SS");
-                    }
-                });
-                ui.horizontal_wrapped(|ui| {
-                    let target = &mut event.cue.target;
-                    let previous = target.clone();
-                    let title = match &target {
-                        Target::Scene(id) => self
-                            .doc
-                            .scenes
-                            .get(id)
-                            .map(|s| s.name.clone())
-                            .unwrap_or_default(),
-                        Target::Playlist(id) => id.clone(),
-                    };
-                    egui::ComboBox::from_id_salt("target")
-                        .width(200.)
-                        .truncate()
-                        .selected_text(title)
-                        .show_ui(ui, |ui| {
-                            ui.strong(t("playlist"));
-                            for name in self.doc.playlists.keys() {
-                                ui.selectable_value(target, Target::Playlist(name.clone()), name);
-                            }
-                            ui.strong(t("scenes"));
-                            for (id, s) in &self.doc.scenes {
-                                ui.selectable_value(target, Target::Scene(id.clone()), &s.name);
-                            }
-                        });
-                    if *target != previous {
-                        event.enabled = false;
-                    }
-                    let usable = match target {
-                        Target::Scene(id) => {
-                            if ui
-                                .add(
-                                    egui::DragValue::new(&mut event.cue.duration_ms)
-                                        .range(100..=3_600_000)
-                                        .suffix(" ms"),
-                                )
-                                .changed()
-                            {
-                                event.enabled = false;
-                            }
-                            self.doc.scenes.contains_key(id)
-                        }
-                        Target::Playlist(id) => self
-                            .doc
-                            .playlists
-                            .get(id)
-                            .is_some_and(|p| !p.items.is_empty()),
-                    };
-                    let valid = usable && parse(&event.at).is_some();
-                    ui.add_enabled(
-                        valid,
-                        egui::Checkbox::new(&mut event.enabled, t("schedule-row")),
-                    );
-                    if !usable {
-                        ui.weak(t("schedule-invalid"));
-                    }
-                    if crate::artwork::Action::Remove.button(ui, 25., true, &t("remove")) {
-                        remove = Some(i);
-                    }
-                });
-            });
+        if let Some(i) = browser.show(ui, &self.doc, &self.lang) {
+            self.edit_timed_row(i);
+            return;
         }
-        if let Some(i) = remove {
-            rows.remove(i);
-        }
+        form::show(ui, &mut self.doc, browser, &self.lang);
     }
 }
 

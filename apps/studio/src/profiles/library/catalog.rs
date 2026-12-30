@@ -4,6 +4,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
 const BASE: &str = "https://raw.githubusercontent.com/Zeffuro/fay-pixel-community/main/library";
+pub(super) const PACK_LIMIT: u64 = 32 * 1024 * 1024;
 
 pub(super) const KINDS: [(&str, &str); 6] = [
     ("event", "calendar-title"),
@@ -28,6 +29,29 @@ pub(super) struct Entry {
 }
 
 impl Entry {
+    pub fn display(&self, ui: &mut super::Ui, leds: &mut crate::preview::led::Leds) {
+        let frame = &self.frames[(ui.input(|s| s.time) * 4.) as usize % self.frames.len()];
+        let rgb: Vec<_> = frame
+            .iter()
+            .map(|v| [(*v >> 16) as u8, (*v >> 8) as u8, *v as u8])
+            .collect();
+        super::display(ui, leds, self.size, &rgb);
+    }
+
+    pub fn valid_metadata(&self) -> bool {
+        !self.id.is_empty()
+            && self.id.len() <= 64
+            && self
+                .id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            && self.revision > 0
+            && !self.name.trim().is_empty()
+            && self.name.len() <= 128
+            && !self.name.contains(char::is_control)
+            && self.tags.len() <= 256
+    }
+
     pub fn fits(&self, size: (u32, u32)) -> bool {
         self.size == size || self.kind == "style"
     }
@@ -53,7 +77,7 @@ impl Entry {
         let limit = if self.kind == "style" {
             128 * 1024
         } else {
-            32 * 1024 * 1024
+            PACK_LIMIT
         };
         let bytes = fetch(&self.file(), limit)?;
         self.check(&bytes)?;
@@ -99,18 +123,9 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Vec<Entry>> {
     for e in &entries {
         let (w, h) = e.size;
         ensure!(
-            !e.id.is_empty()
-                && e.id.len() <= 64
-                && e.id
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            e.valid_metadata()
                 && seen.insert(&e.id)
                 && KINDS.iter().any(|(k, _)| *k == e.kind)
-                && e.revision > 0
-                && !e.name.trim().is_empty()
-                && e.name.len() <= 128
-                && !e.name.contains(char::is_control)
-                && e.tags.len() <= 256
                 && e.sha256.len() == 64
                 && e.sha256.bytes().all(|c| c.is_ascii_hexdigit())
                 && (1..=256).contains(&w)
