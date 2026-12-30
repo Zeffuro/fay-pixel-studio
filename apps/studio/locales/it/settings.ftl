@@ -173,3 +173,6 @@ setup-blank = Aggiungi una scena e un elemento alla playlist per avviare la ripr
 setup-check = Il test verifica la connessione Bluetooth senza modificare il contenuto visualizzato sul pannello.
 settings-vivid = LED vividi
 settings-vivid-hint = Riduce l’alone di ogni punto e ravviva i colori saturi solo nell’anteprima.
+support-export = Esporta diagnostica…
+support-hint = Salva uno ZIP locale con modello del display, firmware, dettagli sui trasferimenti ed errori recenti per categoria. Nessun nome o contenuto. Non viene inviato nulla.
+support-failed = Impossibile salvare la diagnostica. Controlla la destinazione e riprova.

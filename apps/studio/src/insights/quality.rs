@@ -88,6 +88,7 @@ impl Windows {
         if errors.back().is_some_and(|(_, last)| last == error) {
             return;
         }
+        self.support.failure(error);
         if errors.len() >= 8 {
             errors.pop_front();
         }
@@ -145,9 +146,19 @@ impl Windows {
 }
 
 impl History {
+    pub(super) fn planned_slots(&self) -> impl Iterator<Item = u8> + '_ {
+        self.cues.iter().map(|cue| cue.slot)
+    }
+
     pub(super) fn show(&self, ui: &mut Ui, lang: &I18n, s: &Snapshot) {
         if !self.cues.is_empty() && self.playback == Some(s.playback_id) {
             ui.collapsing(lang.t("playlist"), |ui| {
+                if !s.slots_confirmed && self.cues.iter().any(|cue| cue.slot > 0) {
+                    ui.strong(lang.t("slots-planned"));
+                    if s.output_failed {
+                        ui.label(lang.t("slots-reconnect"));
+                    }
+                }
                 ui.weak(lang.t("slot-requirements"));
                 for (i, cue) in self.cues.iter().enumerate() {
                     ui.horizontal_wrapped(|ui| {

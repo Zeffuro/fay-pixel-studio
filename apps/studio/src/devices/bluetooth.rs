@@ -70,7 +70,9 @@ pub(super) struct Connection {
     pub route: usize,
     pub panel: pixel_outputs::Panel,
     pub info: PanelInfo,
+    pub fallback: bool,
     pub writes: Writes,
+    pub progress: pixel_bk_light::ble::SlotProgress,
     pub handoff: Option<pixel_bk_light::ble::Handoff>,
 }
 
@@ -109,6 +111,13 @@ impl Connection {
                 }));
                 ui.label(format!("PNG  {} B     GIF  {} B", writes.png, writes.gif));
                 ui.label(format!("{}  {} B", t("transfer-stored"), writes.stored));
+                if self.fallback {
+                    ui.weak(format!(
+                        "{} · {}",
+                        t("transfer-stored"),
+                        t("transfer-confirmed")
+                    ));
+                }
             });
         });
     }

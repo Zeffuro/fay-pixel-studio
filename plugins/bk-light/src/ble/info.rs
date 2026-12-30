@@ -65,6 +65,23 @@ impl Writes {
         }
     }
 
+    pub(super) fn confirmed_slot_size(
+        self,
+        info: PanelInfo,
+        transfer: Transfer,
+        can_confirm: bool,
+        interrupted: bool,
+    ) -> Option<usize> {
+        if transfer != Transfer::Auto || !can_confirm || self.confirmed {
+            return None;
+        }
+        if interrupted {
+            Some(20)
+        } else {
+            info.action_14_2().then_some(self.stored)
+        }
+    }
+
     pub(super) fn chunk(self, kind: Kind, slot: u8) -> usize {
         match (slot, kind) {
             (LIVE_SLOT, Kind::Png) => self.png,
@@ -86,11 +103,11 @@ pub struct PanelInfo {
 }
 
 impl PanelInfo {
-    pub(super) fn action_14_2(self) -> bool {
+    pub fn action_14_2(self) -> bool {
         self.family == 0x83 && self.firmware == Some([14, 2, 7, 4])
     }
 
-    pub(super) fn supports_inline_images(self, transfer: Transfer) -> bool {
+    pub fn supports_inline_images(self, transfer: Transfer) -> bool {
         transfer == Transfer::Auto && self.action_14_2()
     }
 
@@ -205,6 +222,30 @@ mod tests {
         ] {
             assert!(!panel.supports_inline_images(Transfer::Auto));
         }
+    }
+
+    #[test]
+    fn auto_confirms_saved_clips_without_changing_live_writes() {
+        let panel = PanelInfo {
+            family: 0x83,
+            firmware: Some([14, 2, 7, 4]),
+            mtu: Some(517),
+        };
+        let auto = Writes::select(panel, Transfer::Auto, true);
+        let size = |info, can_confirm, interrupted| {
+            auto.confirmed_slot_size(info, Transfer::Auto, can_confirm, interrupted)
+        };
+        assert_eq!(size(panel, true, false), Some(244));
+        assert_eq!(size(panel, true, true), Some(20));
+        assert_eq!(size(panel, false, true), None);
+        assert_eq!(size(PanelInfo::default(), true, false), None);
+        assert_eq!(size(PanelInfo::default(), true, true), Some(20));
+        assert_eq!(
+            auto.confirmed_slot_size(panel, Transfer::Compatible, true, true),
+            None
+        );
+        assert_eq!(auto.chunk(Kind::Gif, LIVE_SLOT), 512);
+        assert!(!auto.confirmed);
     }
 
     #[test]

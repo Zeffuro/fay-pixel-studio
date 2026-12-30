@@ -377,6 +377,18 @@ impl Editor {
                         s.sent,
                         s.slot_writes
                     ));
+                    if let Some(state) = self.devices.uploading_slot() {
+                        ui.label(format!(
+                            "{} {} · {}%",
+                            self.lang.t("scene-slot"),
+                            state.slot,
+                            state.sent * 100 / state.total.max(1)
+                        ))
+                        .on_hover_text(&s.scene);
+                        if state.waiting {
+                            ui.weak(self.lang.t("slots-waiting"));
+                        }
+                    }
                 }
             } else if s.uploading {
                 ui.spinner();

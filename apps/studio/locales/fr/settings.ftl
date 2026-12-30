@@ -173,3 +173,6 @@ setup-blank = Ajoutez une scène et un élément à la liste de lecture pour lan
 setup-check = Ce test vérifie la connexion Bluetooth sans modifier ce qui s’affiche sur le panneau.
 settings-vivid = LED éclatantes
 settings-vivid-hint = Resserre le halo de chaque point et accentue les couleurs saturées dans l’aperçu uniquement.
+support-export = Exporter le diagnostic…
+support-hint = Enregistre un ZIP local avec le modèle d’écran, le micrologiciel, les détails de transfert et les erreurs récentes par catégorie. Aucun nom ni contenu. Rien n’est envoyé.
+support-failed = Impossible d’enregistrer le diagnostic. Vérifiez la destination et réessayez.

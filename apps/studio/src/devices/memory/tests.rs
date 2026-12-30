@@ -479,3 +479,47 @@ fn live_scene_preserves_six_cached_gifs_and_maps_later_writes() -> Result<()> {
     std::fs::remove_dir(dir)?;
     Ok(())
 }
+
+#[test]
+fn refresh_replaces_only_planned_clips_and_keeps_live_cues_live() -> Result<()> {
+    let (registry, mut doc) = fixture()?;
+    doc.scenes.get_mut("scene-2").unwrap().layers[0].kind = "clock".into();
+    let dir = std::env::temp_dir().join(format!("studio-refresh-{}", std::process::id()));
+    std::fs::create_dir(&dir)?;
+    let mut prefs = Startup::default();
+    prefs.managed_slots.insert("FIXTURE".into(), 2);
+    let cancel = AtomicBool::new(false);
+    let keys = Batch::render(&doc, &registry, &cancel)?.unwrap().keys;
+    Memory::open(&dir, "fixture", 2)?.seed_once(&keys)?;
+    let check = |prefs: &Startup| -> Result<usize> {
+        let Delivery::Stored(plan, _) =
+            choose_at(&doc, &registry, prefs, &cancel, vec![], || Ok(dir.clone()))?
+        else {
+            panic!()
+        };
+        plan.check(&doc)?;
+        assert_eq!(plan.order(), [1, 0, 2]);
+        Ok(plan.write_count())
+    };
+    assert_eq!(check(&prefs)?, 0);
+    prefs
+        .panel_profiles
+        .entry("FIXTURE".into())
+        .or_default()
+        .refresh = true;
+    assert_eq!(check(&prefs)?, 2);
+    assert_eq!(
+        Memory::open(&dir, "fixture", 2)?
+            .allocate(&keys)
+            .unwrap()
+            .changes
+            .len(),
+        2
+    );
+    prefs.panel_profiles.get_mut("FIXTURE").unwrap().refresh = false;
+    prefs.panel_profiles.get_mut("FIXTURE").unwrap().shared = true;
+    assert!(prefs.refresh_slots(" fixture "));
+    assert!(!prefs.refresh_slots("second"));
+    std::fs::remove_dir_all(dir)?;
+    Ok(())
+}

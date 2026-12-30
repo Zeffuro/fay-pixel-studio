@@ -23,6 +23,7 @@ pub struct Startup {
     pub rhythm_returns: std::collections::BTreeMap<String, RhythmReturn>,
     pub slot_delays: std::collections::BTreeMap<String, u16>,
     pub north_pole_slots: bool,
+    pub panel_profiles: std::collections::BTreeMap<String, crate::devices::PanelProfile>,
     pub managed_slots: std::collections::BTreeMap<String, u8>,
 }
 

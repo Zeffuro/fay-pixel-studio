@@ -4,6 +4,8 @@ mod controls;
 #[cfg(test)]
 mod encoding;
 mod memory;
+mod profiles;
+pub(crate) use profiles::PanelProfile;
 mod recovery;
 mod setup;
 mod wall;
@@ -58,6 +60,24 @@ pub struct DevicesUi {
 }
 
 impl DevicesUi {
+    pub(crate) fn support_panels(
+        &self,
+    ) -> impl Iterator<
+        Item = (
+            pixel_bk_light::ble::PanelInfo,
+            pixel_bk_light::ble::Writes,
+            bool,
+        ),
+    > + '_ {
+        self.connections
+            .iter()
+            .map(|c| (c.info, c.writes, c.fallback))
+    }
+
+    pub fn uploading_slot(&self) -> Option<pixel_bk_light::ble::UploadState> {
+        self.connections.first()?.progress.current()
+    }
+
     pub(crate) fn connected_at(&self, route: usize) -> Option<&pixel_outputs::Panel> {
         self.connections
             .iter()
@@ -115,7 +135,7 @@ impl Drop for DevicesUi {
 
 fn open(
     project: Project,
-    prefs: Startup,
+    mut prefs: Startup,
     registry: &Registry,
     cancelled: &AtomicBool,
     alerts: Vec<pixel_show::playback::Interrupt>,
@@ -123,14 +143,16 @@ fn open(
     idle_alert: bool,
 ) -> Result<Connected> {
     let wall = wall::output_wall(&project)?;
-    let delivery = if temporary {
-        if project.panels.len() == 1 && !prefs.stream {
-            Delivery::Temporary
-        } else {
-            Delivery::Stream
+    let mut alerts = alerts;
+    let mut bank = match project.panels.as_slice() {
+        [panel] if !prefs.stream && !idle_alert && prefs.capacity(&panel.address) > 0 => {
+            Some(pixel_bk_light::memory::Memory::open(
+                &Startup::memory_dir()?,
+                &panel.address,
+                prefs.capacity(&panel.address),
+            )?)
         }
-    } else {
-        memory::choose(&project, registry, &prefs, cancelled, alerts)?
+        _ => None,
     };
     let mut outputs: Vec<Box<dyn Output>> = Vec::new();
     let mut connections = Vec::new();
@@ -144,64 +166,81 @@ fn open(
                 prefs.transfer,
                 cancelled,
             )
-            .map_err(recovery::connect_error)?
-            .with_slot_delay(prefs.slot_delay(&panel.address))
-            .with_live_return(
-                prefs
-                    .direct_returns
-                    .get(&panel.address.trim().to_ascii_uppercase())
-                    .copied(),
-            )
-            .with_handoff(
-                prefs
-                    .handoff_ms
-                    .get(&panel.address.trim().to_ascii_uppercase())
-                    .copied(),
-            )
-            .with_rhythm_return(prefs.rhythm_return(&panel.address));
+            .map_err(recovery::connect_error)?;
             let info = display.info();
+            prefs.observe(&panel.address, info);
+            let display = display
+                .with_slot_delay(prefs.slot_delay(&panel.address))
+                .with_live_return(
+                    prefs
+                        .direct_returns
+                        .get(&panel.address.trim().to_ascii_uppercase())
+                        .copied(),
+                )
+                .with_handoff(
+                    prefs
+                        .handoff_ms
+                        .get(&panel.address.trim().to_ascii_uppercase())
+                        .copied(),
+                )
+                .with_rhythm_return(prefs.rhythm_return(&panel.address));
             ensure!(
                 info.dimensions() == Some((panel.width, panel.height)),
                 "Panel dimensions do not match the selected display"
             );
+            ensure!(!cancelled.load(Ordering::Acquire), "Cancelled");
+            let delivery = if project.panels.len() != 1 || prefs.stream {
+                Delivery::Stream
+            } else if temporary {
+                Delivery::Temporary
+            } else {
+                memory::choose_locked(
+                    &project,
+                    registry,
+                    &prefs,
+                    cancelled,
+                    std::mem::take(&mut alerts),
+                    |_, _| {
+                        bank.take()
+                            .ok_or_else(|| anyhow::anyhow!("Panel memory unavailable"))
+                    },
+                )?
+            };
+            let (display, plan) = match delivery {
+                Delivery::Stored(plan, memory) => {
+                    let display = match memory {
+                        Some(bank) => display.with_memory(*bank),
+                        None => display,
+                    };
+                    (display, Some(Some(plan)))
+                }
+                Delivery::Temporary => {
+                    let display = match bank.take() {
+                        Some(bank) if !prefs.refresh_slots(&panel.address) => {
+                            display.with_memory(bank)
+                        }
+                        _ => display,
+                    };
+                    (display, Some(None))
+                }
+                Delivery::Stream => (display, None),
+            };
             connections.push(Connection {
                 route,
                 panel: panel.clone(),
                 info,
+                fallback: display.confirming_slots(),
                 writes: display.writes(),
+                progress: display.progress(),
                 handoff: display.handoff(),
             });
-            ensure!(!cancelled.load(Ordering::Acquire), "Cancelled");
-            match delivery {
-                Delivery::Stored(plan, memory) => {
-                    let display = if let Some(bank) = memory {
-                        display.with_memory(*bank)
-                    } else {
-                        display
-                    };
-                    return Ok((
-                        project,
-                        Route::Clips(Box::new(display), Some(plan)),
-                        connections,
-                    ));
-                }
-                Delivery::Temporary => {
-                    let capacity = prefs.capacity(&panel.address);
-                    let display = if capacity > 0 && !idle_alert {
-                        display.with_memory(pixel_bk_light::memory::Memory::open(
-                            &Startup::memory_dir()?,
-                            &panel.address,
-                            capacity,
-                        )?)
-                    } else {
-                        display
-                    };
-                    return Ok((project, Route::Clips(Box::new(display), None), connections));
-                }
-                Delivery::Stream if prefs.stream && prefs.raw_rgb && info.family == 0x83 => {
-                    outputs.push(Box::new(controls::RgbStream::new(display)));
-                }
-                Delivery::Stream => outputs.push(Box::new(display)),
+            if let Some(plan) = plan {
+                return Ok((project, Route::Clips(Box::new(display), plan), connections));
+            }
+            if prefs.stream && prefs.raw_rgb && info.family == 0x83 {
+                outputs.push(Box::new(controls::RgbStream::new(display)));
+            } else {
+                outputs.push(Box::new(display));
             }
         }
     }
@@ -391,6 +430,10 @@ impl Editor {
                     self.message = self.lang.t("project-changed");
                 }
                 Ok(Ok((project, route, connections))) => {
+                    let planned = matches!(route, Route::Clips(_, Some(_)));
+                    if let Err(e) = self.devices.startup.remember_panels(&connections, planned) {
+                        self.message = format!("{e:#}");
+                    }
                     if let Some(insert) = insert {
                         let (outputs, clips) = match route {
                             Route::Clips(sink, _) => (vec![], Some(sink)),
@@ -569,6 +612,7 @@ impl Editor {
         }
         ui.separator();
         self.memory_controls(ui);
+        self.panel_profile(ui);
         if self.devices.live && self.snapshot.playing {
             for connection in &self.devices.connections {
                 connection.show(ui, &self.lang);

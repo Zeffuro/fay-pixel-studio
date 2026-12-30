@@ -173,3 +173,6 @@ setup-blank = Voeg een scène toe en zet een item in de afspeellijst om het afsp
 setup-check = Deze test controleert de Bluetooth-verbinding zonder te veranderen wat er op het paneel te zien is.
 settings-vivid = Levendige ledkleuren
 settings-vivid-hint = Houd de gloed dicht bij elke led en versterk verzadigde kleuren. Alleen in het voorbeeld.
+support-export = Diagnose exporteren…
+support-hint = Sla een lokaal ZIP-bestand op met schermmodel, firmware, overdrachtsgegevens en recente fouten per categorie. Geen namen of inhoud. Er wordt niets verzonden.
+support-failed = Kan de diagnose niet opslaan. Controleer de bestemming en probeer het opnieuw.

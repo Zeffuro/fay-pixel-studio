@@ -173,3 +173,6 @@ setup-blank = 재생을 시작하려면 장면을 추가하고 재생 목록에 
 setup-check = 패널에 표시되는 내용을 바꾸지 않고 Bluetooth 연결을 확인합니다.
 settings-vivid = 선명한 LED
 settings-vivid-hint = 미리보기에서만 각 점 주변의 빛 번짐을 줄이고 선명한 색상을 강조합니다.
+support-export = 진단 정보 내보내기…
+support-hint = 디스플레이 모델, 펌웨어, 전송 세부 정보 및 최근 오류 유형을 로컬 ZIP 파일로 저장합니다. 이름이나 콘텐츠는 포함되지 않으며 외부로 전송되지 않습니다.
+support-failed = 진단 정보를 저장할 수 없습니다. 저장 위치를 확인하고 다시 시도하세요.

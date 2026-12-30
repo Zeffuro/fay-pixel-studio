@@ -12,9 +12,11 @@ use std::time::Duration;
 use tokio::time::{sleep, timeout};
 
 mod native;
+mod progress;
 mod transition;
 pub(super) use native::Request;
 pub use native::StopwatchAction;
+pub use progress::{SlotProgress, UploadState};
 
 pub(super) trait Channel {
     fn step(&self, kind: Kind, slot: u8) -> usize;
@@ -46,11 +48,23 @@ pub(super) trait Channel {
     }
 
     async fn write_window(&mut self, bytes: &[u8], chunk: usize) -> Result<()> {
+        self.write_tracked(bytes, chunk, None).await
+    }
+
+    async fn write_tracked(
+        &mut self,
+        bytes: &[u8],
+        chunk: usize,
+        progress: Option<&SlotProgress>,
+    ) -> Result<()> {
         self.drain()?;
         for part in bytes.chunks(chunk) {
             timeout(Duration::from_secs(5), self.command(part))
                 .await
                 .context("Panel data write timed out")??;
+            if let Some(progress) = progress {
+                progress.advance(part.len());
+            }
         }
         Ok(())
     }
@@ -93,6 +107,8 @@ enum Mode {
 
 pub(super) struct Session<T> {
     pub(super) link: T,
+    pub(super) progress: SlotProgress,
+    pub(super) confirm_slots: Option<usize>,
     mode: Mode,
     saved: [Option<Upload>; 10],
     pub(super) memory: Option<Memory>,
@@ -110,6 +126,8 @@ impl<T: Channel> Session<T> {
     pub(super) fn new(link: T) -> Self {
         Self {
             link,
+            progress: SlotProgress::default(),
+            confirm_slots: None,
             mode: Mode::Unknown,
             saved: Default::default(),
             memory: None,
@@ -136,11 +154,13 @@ impl<T: Channel> Session<T> {
         }
         // A lost ACK leaves the old and new contents equally uncertain.
         if let Some(memory) = &mut self.memory {
-            memory.record(slot, None)?;
+            memory.writing(slot, None)?;
         }
-        self.upload(clip.kind, &clip.data, slot).await?;
+        let result = self.upload(clip.kind, &clip.data, slot).await;
+        self.progress.clear();
+        result?;
         if let Some(memory) = &mut self.memory {
-            memory.record(slot, Some(Fingerprint::of(&clip)))?;
+            memory.writing(slot, Some(Fingerprint::of(&clip)))?;
         }
         self.saved[index] = Some(clip);
         Ok(())
@@ -207,6 +227,11 @@ impl<T: Channel> Session<T> {
         let windows = file_windows(kind, bytes, slot)?;
         let previous = self.begin_content().await?;
         let chunk = self.link.step(kind, slot);
+        let tracker = (slot != LIVE_SLOT).then(|| self.progress.clone());
+        let progress = tracker.as_ref();
+        if let Some(progress) = progress {
+            progress.begin(slot, windows.iter().map(Vec::len).sum());
+        }
         timeout(transfer_budget(&windows, chunk), async {
             if previous == Mode::Rhythm {
                 self.leave_drawing().await?;
@@ -220,18 +245,30 @@ impl<T: Channel> Session<T> {
                 self.last_live_start = Some(tokio::time::Instant::now());
             }
             for (index, window) in windows.iter().enumerate() {
-                self.link.write_window(window, chunk).await?;
+                self.link.write_tracked(window, chunk, progress).await?;
+                if let Some(progress) = progress {
+                    progress.waiting(true);
+                }
                 let last = index + 1 == windows.len();
                 let reply = self
                     .link
                     .wait(|note| Ok(file_ack(kind, last, note)? == Ack::Accepted));
                 let mut limit = Duration::from_secs_f64(2.5 + window.len() as f64 / 1800.0);
-                if slot == LIVE_SLOT {
-                    limit = limit.max(Duration::from_secs(5));
+                limit = limit.max(Duration::from_secs(if slot != LIVE_SLOT && last {
+                    10
+                } else {
+                    5
+                }));
+                timeout(limit, reply).await.with_context(|| {
+                    format!(
+                        "No panel acknowledgement (block {}/{})",
+                        index + 1,
+                        windows.len()
+                    )
+                })??;
+                if let Some(progress) = progress {
+                    progress.waiting(false);
                 }
-                timeout(limit, reply)
-                    .await
-                    .context("No panel acknowledgement")??;
             }
             Ok::<_, anyhow::Error>(())
         })
@@ -740,6 +777,35 @@ mod tests {
                 .unwrap_err();
             assert!(error.to_string().contains("status 2"));
             assert_eq!(session.link.writes.len(), 3);
+        });
+    }
+
+    #[test]
+    fn interrupted_upload_survives_reconnect_and_keeps_prior_successes() {
+        runtime().unwrap().block_on(async {
+            let dir = std::env::temp_dir().join(format!("bk-retry-{}", std::process::id()));
+            std::fs::create_dir(&dir).unwrap();
+            let open = || Memory::open(&dir, "test", 5).unwrap();
+            let mut first = panel([vec![LIVE], vec![PNG], vec![LIVE], vec![]]);
+            first.memory = Some(open());
+            first.store_clip(1, &[frame(1)]).await.unwrap();
+            first.link.fail_at = Some(4);
+            assert!(first.store_clip(5, &[frame(2)]).await.is_err());
+            assert!(first.progress.current().is_none());
+            drop(first);
+            let mut second = panel([vec![LIVE], vec![PNG]]);
+            let memory = open();
+            assert!(memory.interrupted());
+            let keys = [1, 2].map(|r| Fingerprint::of(&encode(&[frame(r)]).unwrap()));
+            assert_eq!(memory.allocate(&keys).unwrap().changes, [1]);
+            second.memory = Some(memory);
+            second.store_clip(5, &[frame(2)]).await.unwrap();
+            drop(second);
+            let complete = open();
+            assert!(!complete.interrupted());
+            assert_eq!(complete.allocate(&keys).unwrap().order, [1, 5]);
+            drop(complete);
+            std::fs::remove_dir_all(dir).unwrap();
         });
     }
 

@@ -2,7 +2,7 @@
 
 Build scenes, draw pixel animations and play timed playlists on a Bluetooth LED matrix or in OBS. Fay Pixel Studio is a Rust desktop editor with a standalone player. It supports Action BK-Light panels and works in preview mode without a display.
 
-[What's new in v0.4.0](docs/releases/v0.4.0.md) · [Getting started](docs/getting-started.md) · [Community packs](https://github.com/Zeffuro/fay-pixel-community) · [OBS setup](docs/getting-started.md#show-playback-in-obs)
+[What's new in v0.4.1](docs/releases/v0.4.1.md) · [Getting started](docs/getting-started.md) · [Community packs](https://github.com/Zeffuro/fay-pixel-community) · [OBS setup](docs/getting-started.md#show-playback-in-obs)
 
 ![Studio editing a 64 × 16 sunset while Winter Village plays in the output monitor](docs/screenshots/canvas.png)
 

@@ -160,6 +160,7 @@ impl Batch {
     }
 }
 
+#[cfg(test)]
 pub(super) fn choose(
     doc: &Project,
     registry: &Registry,
@@ -170,6 +171,7 @@ pub(super) fn choose(
     choose_at(doc, registry, prefs, cancelled, alerts, Startup::memory_dir)
 }
 
+#[cfg(test)]
 fn choose_at(
     doc: &Project,
     registry: &Registry,
@@ -177,6 +179,24 @@ fn choose_at(
     cancelled: &AtomicBool,
     alerts: Vec<Interrupt>,
     memory_dir: impl FnOnce() -> Result<std::path::PathBuf>,
+) -> Result<Delivery> {
+    choose_locked(
+        doc,
+        registry,
+        prefs,
+        cancelled,
+        alerts,
+        |address, capacity| Memory::open(&memory_dir()?, address, capacity),
+    )
+}
+
+pub(super) fn choose_locked(
+    doc: &Project,
+    registry: &Registry,
+    prefs: &Startup,
+    cancelled: &AtomicBool,
+    alerts: Vec<Interrupt>,
+    bank: impl FnOnce(&str, u8) -> Result<Memory>,
 ) -> Result<Delivery> {
     let [panel] = doc.panels.as_slice() else {
         return Ok(Delivery::Stream);
@@ -229,8 +249,10 @@ fn choose_at(
     if batch.keys.is_empty() {
         return Ok(Delivery::Temporary);
     }
-    let mut memory = Memory::open(&memory_dir()?, &panel.address, capacity)?;
-    if legacy
+    let mut memory = bank(&panel.address, capacity)?;
+    if prefs.refresh_slots(&panel.address) {
+        memory.forget_after(0)?;
+    } else if legacy
         && memory.is_new()?
         && let Ok(sample) = north_pole()
     {
@@ -443,6 +465,10 @@ impl Editor {
                 }
                 if disable {
                     next.managed_slots.remove(&address);
+                    if let Some(profile) = next.panel_profiles.get_mut(&address) {
+                        profile.refresh = false;
+                        profile.shared = false;
+                    }
                 } else if accept {
                     next.managed_slots.insert(address.clone(), count);
                     next.stream = false;

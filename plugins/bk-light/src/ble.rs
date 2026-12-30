@@ -22,8 +22,8 @@ pub use info::{PanelInfo, RhythmReturn, Transfer, Writes};
 mod handoff;
 mod transfer;
 pub use handoff::{DEFAULT_LEAD_MS, Handoff};
-pub use transfer::StopwatchAction;
 use transfer::{Channel, Request, Session, prepare_slot};
+pub use transfer::{SlotProgress, StopwatchAction, UploadState};
 
 const WRITE: u128 = 0x0000fa02_0000_1000_8000_00805f9b34fb;
 const NOTIFY: u128 = 0x0000fa03_0000_1000_8000_00805f9b34fb;
@@ -278,8 +278,20 @@ impl Display {
             .map(|_| self.session.handoff.clone())
     }
 
+    pub fn confirming_slots(&self) -> bool {
+        self.session.confirm_slots.is_some()
+    }
+
+    pub fn progress(&self) -> SlotProgress {
+        self.session.progress.clone()
+    }
+
     pub fn writes(&self) -> Writes {
-        self.session.link.writes
+        let mut writes = self.session.link.writes;
+        if let Some(chunk) = self.session.confirm_slots {
+            writes.stored = chunk;
+        }
+        writes
     }
 
     pub fn info(&self) -> PanelInfo {
@@ -331,6 +343,13 @@ impl Display {
     }
 
     pub fn with_memory(mut self, memory: crate::memory::Memory) -> Self {
+        let link = &self.session.link;
+        self.session.confirm_slots = link.writes.confirmed_slot_size(
+            link.info,
+            link.transfer,
+            link.write.properties.contains(CharPropFlags::WRITE),
+            memory.interrupted(),
+        );
         self.session.memory = Some(memory);
         self
     }
@@ -525,9 +544,16 @@ impl pixel_outputs::ClipOutput for Display {
     }
 
     fn store_clip(&mut self, slot: u8, frames: &[(WireFrame, u16)]) -> Result<(), String> {
-        self.rt
-            .block_on(self.session.store_clip(slot, frames))
-            .map_err(|e| format!("{e:#}"))
+        let mode = self.session.link.mode;
+        let chunk = self.session.link.writes.stored;
+        if let Some(size) = self.session.confirm_slots {
+            self.session.link.mode = WriteType::WithResponse;
+            self.session.link.writes.stored = size;
+        }
+        let result = self.rt.block_on(self.session.store_clip(slot, frames));
+        self.session.link.mode = mode;
+        self.session.link.writes.stored = chunk;
+        result.map_err(|e| format!("{e:#}"))
     }
 
     fn play_slots(&mut self, slots: &[u8]) -> Result<(), String> {

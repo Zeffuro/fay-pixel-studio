@@ -173,3 +173,6 @@ setup-blank = Añade una escena y un elemento a la lista de reproducción para e
 setup-check = Se comprueba la conexión Bluetooth sin cambiar lo que se muestra en el panel.
 settings-vivid = LED vivos
 settings-vivid-hint = Reduce el halo de cada punto y realza los colores saturados solo en la vista previa.
+support-export = Exportar diagnóstico…
+support-hint = Guarda un ZIP local con el modelo de pantalla, el firmware, los detalles de transferencia y los errores recientes por categoría. Sin nombres ni contenido. No se envía nada.
+support-failed = No se pudo guardar el diagnóstico. Comprueba el destino e inténtalo de nuevo.

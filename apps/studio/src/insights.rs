@@ -7,6 +7,7 @@ use pixel_show::playback::{
 use std::time::{Duration, Instant};
 mod output;
 mod quality;
+mod support;
 
 #[derive(Default)]
 pub(super) struct Windows {
@@ -16,6 +17,7 @@ pub(super) struct Windows {
     skipped: bool,
     rate: Rate,
     quality: quality::History,
+    support: support::Support,
     control: Option<output::Control>,
 }
 
@@ -111,6 +113,7 @@ impl Editor {
                         self.devices.live,
                         connecting,
                     );
+                    w.support.show(ui, lang);
                     w.quality.show(ui, lang, &self.snapshot);
                 });
         }

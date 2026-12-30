@@ -30,6 +30,7 @@ pub struct Memory {
     file: File,
     known: [Option<Fingerprint>; 10],
     capacity: u8,
+    interrupted: bool,
 }
 
 impl Memory {
@@ -58,11 +59,29 @@ impl Memory {
                 Err(e) => return Err(e.into()),
             }
         }
+        let mut marker = [0];
+        file.seek(SeekFrom::Start(320))?;
+        let interrupted = file.read(&mut marker)? == 1 && marker[0] != 0;
         Ok(Self {
+            interrupted,
             file,
             known,
             capacity,
         })
+    }
+
+    pub fn interrupted(&self) -> bool {
+        self.interrupted
+    }
+
+    // The marker follows the ten fingerprints, so earlier indexes need no migration.
+    pub(crate) fn writing(&mut self, slot: u8, payload: Option<Fingerprint>) -> Result<()> {
+        self.record(slot, payload)?;
+        self.interrupted = payload.is_none();
+        self.file.seek(SeekFrom::Start(320))?;
+        self.file.write_all(&[u8::from(self.interrupted)])?;
+        self.file.sync_all()?;
+        Ok(())
     }
 
     pub fn is_new(&self) -> Result<bool> {

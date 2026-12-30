@@ -173,3 +173,6 @@ setup-blank = Füge eine Szene und einen Playlist-Eintrag hinzu, um die Wiederga
 setup-check = Der Test prüft die Bluetooth-Verbindung, ohne die Anzeige auf dem Panel zu ändern.
 settings-vivid = Kräftige LED-Farben
 settings-vivid-hint = Begrenzt den Lichtschein um jeden Punkt und betont kräftige Farben. Gilt nur für die Vorschau.
+support-export = Diagnose exportieren…
+support-hint = Speichert eine lokale ZIP-Datei mit Displaymodell, Firmware, Übertragungsdaten und aktuellen Fehlerkategorien. Keine Namen oder Inhalte. Es wird nichts gesendet.
+support-failed = Diagnose konnte nicht gespeichert werden. Prüfe den Speicherort und versuche es erneut.

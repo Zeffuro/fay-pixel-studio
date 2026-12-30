@@ -52,6 +52,10 @@ impl Recovery {
         }
     }
 
+    pub fn attempt(&self) -> u8 {
+        self.attempt
+    }
+
     pub fn waiting(&self) -> bool {
         self.next.is_some()
     }
@@ -116,6 +120,7 @@ impl Recovery {
 
 impl Editor {
     pub(crate) fn observe_output(&mut self) {
+        self.observe_support();
         let s = &self.snapshot;
         self.insights.observe(s);
         if !self.devices.live {

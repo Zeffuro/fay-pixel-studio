@@ -173,3 +173,6 @@ setup-blank = Add a scene and a playlist cue to start playback.
 setup-check = This checks the Bluetooth connection without changing what’s on the panel.
 settings-vivid = Vivid LEDs
 settings-vivid-hint = Keep the glow close to each dot and bring out saturated colors. Only affects the preview.
+support-export = Export diagnostics…
+support-hint = Saves a local ZIP with display model, firmware, transfer details and recent errors by category. No names or content. Nothing is sent.
+support-failed = Could not save diagnostics. Check the destination and try again.

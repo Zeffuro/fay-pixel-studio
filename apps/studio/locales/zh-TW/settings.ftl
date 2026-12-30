@@ -173,3 +173,6 @@ setup-blank = 請先新增場景並在播放清單中新增節目，即可開始
 setup-check = 此測試只會檢查藍牙連線，不會變更面板上顯示的內容。
 settings-vivid = 鮮豔的 LED 色彩
 settings-vivid-hint = 僅在預覽中縮小每個光點的光暈，讓飽和的色彩更鮮明。
+support-export = 匯出診斷資訊…
+support-hint = 將顯示器型號、韌體、傳輸詳細資料和近期錯誤類別儲存為本機 ZIP 檔案。不含名稱或內容，不會傳送任何資料。
+support-failed = 無法儲存診斷資訊。請檢查儲存位置並再試一次。
