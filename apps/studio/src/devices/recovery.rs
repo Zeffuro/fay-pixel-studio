@@ -228,7 +228,7 @@ mod tests {
     use pixel_show::playback::Snapshot;
 
     fn armed() -> Recovery {
-        let mut doc = crate::startup::north_pole().unwrap();
+        let mut doc = Project::default();
         doc.panels[0].address = "test".into();
         let mut retry = Recovery::default();
         retry.arm(&doc, None, false, 2);
